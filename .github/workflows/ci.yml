@@ -6,6 +6,8 @@ on:
     paths:
       - "src/**"
       - "tests/**"
+      - "skills/**"
+      - "examples/**"
       - "pyproject.toml"
       - ".github/workflows/ci.yml"
   workflow_dispatch:

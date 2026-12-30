@@ -1,0 +1,19 @@
+{
+  "schema_version": "magi-participant-verdict/1",
+  "scope_id": "synthetic-demo",
+  "candidate_id": "demo-001",
+  "round_id": "round-1",
+  "role": "MAGI-01",
+  "run_id": "analyzer-synthetic-1",
+  "verdict": "VULNERABLE",
+  "rationale": "The synthetic summary shows no ownership check.",
+  "evidence_ids": [
+    "source-note"
+  ],
+  "checks_attempted": [
+    "review synthetic summary"
+  ],
+  "limitations": [
+    "Illustrative result; no real agent or runtime verification"
+  ]
+}

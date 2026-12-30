@@ -1,0 +1,18 @@
+{
+  "schema_version": "magi-review-request/1",
+  "scope_id": "synthetic-demo",
+  "candidate_id": "demo-001",
+  "round_id": "round-1",
+  "asset": "synthetic-api",
+  "weakness": "CWE-862",
+  "location": "GET /synthetic/documents/{id}",
+  "observations": [
+    {
+      "evidence_id": "source-note",
+      "source": "synthetic source summary",
+      "method": "read-only source review",
+      "reference": "Example route summary: ownership check not shown.",
+      "observed_at": "2026-01-01T00:00:00+00:00"
+    }
+  ]
+}

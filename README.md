@@ -6,7 +6,7 @@
 
 MAGI-Sec aims to help developers and security teams identify, evaluate, and verify security findings by combining three independent perspectives. Instead of treating an AI-generated claim as a confirmed vulnerability, it combines independent judgments, verifiable evidence, and a reproducible consensus policy.
 
-> **Development status:** deterministic consensus core implemented and covered by local regression tests. [Consensus documentation and example](docs/consensus.md). Agent orchestration, scanning, Codex/Claude Code runtime adapters and Nuclei integration remain planned; the core cannot perform security assessments on its own.
+> **Development status:** deterministic consensus core, portable review skill and offline verdict collector implemented. [Manual review quickstart](docs/manual-review.md) · [Consensus policy](docs/consensus.md). Automatic agent execution, actual client invocation verification, scanning and Nuclei integration remain planned.
 
 ## The MAGI approach
 
@@ -51,7 +51,7 @@ The security methodology will reference [OWASP WSTG](https://owasp.org/www-proje
 | Path | Purpose |
 | --- | --- |
 | `src/magi_sec/` | Python package foundation; implemented consensus domain; future orchestration, providers and testing policy |
-| `skills/` | Planned portable Agent Skills |
+| `skills/` | Canonical portable review skill |
 | `docs/` | Architecture, development roadmap and decisions |
 | `tests/` | Automated tests and future controlled evaluation fixtures |
 | `.github/` | CI and contribution templates |
@@ -71,7 +71,7 @@ python -m unittest discover -s tests -v
 
 On Windows PowerShell, activate the environment with `.venv\\Scripts\\Activate.ps1`.
 
-These steps install the consensus library and run its regression tests. Try the [synthetic consensus example](docs/consensus.md#example-with-synthetic-data). There is no scanning CLI or API key configuration yet.
+These steps install the library and CLI and run regression tests. Try the [manual review quickstart](docs/manual-review.md) to install the shared skill or collect three local verdicts. No scanner or provider API configuration is required for this workflow.
 
 ## Responsible use
 

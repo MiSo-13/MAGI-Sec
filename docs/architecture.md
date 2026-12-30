@@ -1,6 +1,6 @@
 # Architecture and consensus contract (design)
 
-The consensus domain is implemented; orchestration, provider and scanner integrations remain design goals. See the [implemented policy, precedence and usage](consensus.md). See [product requirements](requirements.md) for acceptance gates.
+The consensus domain, offline result collector and canonical review skill with project-local installer are implemented. Automatic independent session execution and provider/scanner integrations remain design goals. See [manual review](manual-review.md). See the [implemented policy, precedence and usage](consensus.md). See [product requirements](requirements.md) for acceptance gates.
 
 ## Layers and dependency direction
 
