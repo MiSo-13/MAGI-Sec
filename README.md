@@ -6,7 +6,7 @@
 
 MAGI-Sec aims to help developers and security teams identify, evaluate, and verify security findings by combining three independent perspectives. Instead of treating an AI-generated claim as a confirmed vulnerability, it combines independent judgments, verifiable evidence, and a reproducible consensus policy.
 
-> **Development status:** project foundation. The architecture below describes the intended system, not currently available scanning or agent execution features. No security assessment engine, Codex/Claude Code runtime adapter, or Nuclei integration has been released.
+> **Development status:** deterministic consensus core implemented and covered by local regression tests. [Consensus documentation and example](docs/consensus.md). Agent orchestration, scanning, Codex/Claude Code runtime adapters and Nuclei integration remain planned; the core cannot perform security assessments on its own.
 
 ## The MAGI approach
 
@@ -50,7 +50,7 @@ The security methodology will reference [OWASP WSTG](https://owasp.org/www-proje
 
 | Path | Purpose |
 | --- | --- |
-| `src/magi_sec/` | Python package foundation; future orchestration, consensus, providers and testing policy |
+| `src/magi_sec/` | Python package foundation; implemented consensus domain; future orchestration, providers and testing policy |
 | `skills/` | Planned portable Agent Skills |
 | `docs/` | Architecture, development roadmap and decisions |
 | `tests/` | Automated tests and future controlled evaluation fixtures |
@@ -71,7 +71,7 @@ python -m unittest discover -s tests -v
 
 On Windows PowerShell, activate the environment with `.venv\\Scripts\\Activate.ps1`.
 
-These steps install and test the package scaffold only. There is no scanning CLI or API key configuration yet.
+These steps install the consensus library and run its regression tests. Try the [synthetic consensus example](docs/consensus.md#example-with-synthetic-data). There is no scanning CLI or API key configuration yet.
 
 ## Responsible use
 

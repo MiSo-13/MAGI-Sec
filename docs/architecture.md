@@ -1,6 +1,6 @@
 # Architecture and consensus contract (design)
 
-This document describes intended behavior. Implementation begins after the foundation phase. See [product requirements](requirements.md) for acceptance gates.
+The consensus domain is implemented; orchestration, provider and scanner integrations remain design goals. See the [implemented policy, precedence and usage](consensus.md). See [product requirements](requirements.md) for acceptance gates.
 
 ## Layers and dependency direction
 
@@ -31,7 +31,7 @@ Nuclei is an optional evidence adapter. Start with offline, sanitized JSONL inge
 
 A participant should report a stable candidate identifier, role and run identifier, verdict (`VULNERABLE`, `NOT_DETECTED` or `ABSTAIN`), concise rationale, evidence references, tests attempted, and limitations. Evidence records should indicate provenance and whether independently reproducible; confidence is informative, not a substitute for validation. Evidence must be sanitized before storage or provider transmission.
 
-## Initial consensus policy (proposed)
+## Initial consensus policy (implemented)
 
 For the default three distinct participants:
 
@@ -43,7 +43,7 @@ For the default three distinct participants:
 | Credible contradictory evidence, unresolved disagreement, or insufficient votes/coverage | INCONCLUSIVE |
 | Required verification unavailable or not authorized, without evidence sufficient to assess | UNVERIFIED |
 
-The final implementation must define precedence explicitly and test all combinations, including duplicate voters, missing results and contradictory evidence. A majority cannot override strong contrary evidence. Distinguish a proposed weakness from demonstrated exposure; never infer severity solely from vote counts. Record model/tool versions and configuration as far as practical; model diversity and independence are configurable and cannot guarantee correctness.
+The implemented [versioned policy](consensus.md) defines precedence explicitly and tests all three-vote combinations, different evidence profiles, duplicate voters, missing results and contradictory evidence. A majority cannot override strong contrary evidence. Distinguish a proposed weakness from demonstrated exposure; never infer severity solely from vote counts. Record model/tool versions and configuration as far as practical; model diversity and independence are configurable and cannot guarantee correctness.
 
 ## Trust boundaries
 
