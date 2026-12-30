@@ -1,13 +1,13 @@
-## Summary
+## 작업 개요
 
-## Changes
+## 변경 사항
 
-## Validation
-- [ ] Relevant automated tests run
-- [ ] Documentation updated if behavior changes
+## 검증
+- [ ] 관련 자동화 테스트 실행
+- [ ] 동작 변경 시 문서 갱신
 
-## Security and privacy
-- [ ] No secrets, live customer data or sensitive evidence included
-- [ ] Scope, permissions and external data flow reviewed where affected
+## 보안 및 개인정보
+- [ ] 비밀정보, 실제 고객 데이터, 민감한 검증 증거 미포함
+- [ ] 영향이 있는 경우 검증 범위, 권한 및 외부 데이터 흐름 확인
 
-## Limitations / follow-up
+## 제한사항 및 후속 작업
