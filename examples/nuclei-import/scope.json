@@ -1,0 +1,11 @@
+{
+  "schema_version": "magi-nuclei-scope/1",
+  "scope_id": "synthetic-development",
+  "authorization_ref": "SYNTHETIC-REVIEW",
+  "assets": [
+    {
+      "asset_id": "api-dev",
+      "origin": "https://api.example.test"
+    }
+  ]
+}

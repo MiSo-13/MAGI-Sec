@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 from dataclasses import asdict
 import json
 import os
@@ -11,6 +12,11 @@ import stat
 import sys
 
 from magi_sec.adapters.local_cli import LocalCLIAdapter
+from magi_sec.adapters.nuclei_import import (
+    MAX_FILE_BYTES, export_review_requests, has_import_warnings, import_nuclei,
+    render_import_json, render_review_request,
+)
+from magi_sec.adapters.nuclei_scope import NucleiInputError, parse_fingerprint_key, parse_scope
 from magi_sec.application.execution import Client, ParticipantConfig, run_independent_review
 from magi_sec.application.report import render_execution_json, render_json
 from magi_sec.application.review import (
@@ -23,8 +29,9 @@ from magi_sec.domain.models import AssessmentState, ParticipantRole
 from magi_sec.skill_install import SkillInstallError, install_skill
 
 
-def read_document(path: Path) -> bytes:
-    """Read a bounded regular file; reject special files and symlinks."""
+@contextmanager
+def open_regular_document(path: Path):
+    """Open a regular file; reject special files and symlinks."""
     if not stat.S_ISREG(path.lstat().st_mode):
         raise ReviewInputError("input must be a regular file")
     # O_NONBLOCK prevents a FIFO swap from blocking on POSIX.
@@ -33,6 +40,12 @@ def read_document(path: Path) -> bytes:
     with os.fdopen(fd, "rb") as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
             raise ReviewInputError("input must be a regular file")
+        yield stream
+
+
+def read_document(path: Path) -> bytes:
+    """Read a bounded regular JSON file."""
+    with open_regular_document(path) as stream:
         data = stream.read(MAX_INPUT_BYTES + 1)
     if len(data) > MAX_INPUT_BYTES:
         raise ReviewInputError("input exceeds size limit")
@@ -131,6 +144,43 @@ def _doctor(args: argparse.Namespace) -> int:
     return 0 if all(result["ready"] for result in results.values()) else 2
 
 
+def _nuclei_import(args: argparse.Namespace) -> int:
+    selected = args.review_candidate is not None or args.requests_dir is not None
+    if selected != (args.round_id is not None):
+        print("magi-sec: review export requires a round ID", file=sys.stderr)
+        return 2
+    try:
+        key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
+        scope = parse_scope(read_document(args.scope))
+        with open_regular_document(args.input) as source:
+            if os.fstat(source.fileno()).st_size > MAX_FILE_BYTES:
+                raise NucleiInputError("JSONL import file size limit exceeded")
+            report = import_nuclei(
+                source, scope, key, engine_version=args.engine_version,
+                template_version=args.template_version,
+            )
+        if args.review_candidate is not None:
+            output = render_review_request(report, args.review_candidate, args.round_id)
+        else:
+            output = render_import_json(report)
+            if args.requests_dir is not None:
+                export_review_requests(report, args.requests_dir, args.round_id)
+    except NucleiInputError as exc:
+        # All NucleiInputError messages are fixed; never emit raw row contents.
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError):
+        print("magi-sec: input unreadable or output directory unavailable; no existing output overwritten",
+              file=sys.stderr)
+        return 2
+    sys.stdout.write(output)
+    if has_import_warnings(report):
+        print("magi-sec: import has excluded or discarded data; inspect its counts and diagnostics",
+              file=sys.stderr)
+        return 3
+    return 0
+
+
 def _timeout(value: str) -> int:
     try:
         result = int(value)
@@ -173,6 +223,17 @@ def main(argv: list[str] | None = None) -> int:
     for command in (run, doctor):
         command.add_argument("--codex-bin", help="Path to a trusted native Codex ELF binary.")
         command.add_argument("--claude-bin", help="Path to a trusted native Claude Code ELF binary.")
+
+    nuclei = subparsers.add_parser("nuclei-import", help="Import authorized HTTP(S) Nuclei JSONL results offline.")
+    nuclei.add_argument("--input", required=True, type=Path)
+    nuclei.add_argument("--scope", required=True, type=Path)
+    nuclei.add_argument("--engine-version", required=True, help="Operator-declared scanner version.")
+    nuclei.add_argument("--template-version", required=True, help="Operator-declared template catalog revision.")
+    exports = nuclei.add_mutually_exclusive_group()
+    exports.add_argument("--review-candidate", help="Emit a single selected candidate as a MAGI review request.")
+    exports.add_argument("--requests-dir", type=Path, help="Export all review requests into a new directory.")
+    nuclei.add_argument("--round-id", help="Required for review request export.")
+    nuclei.set_defaults(handler=_nuclei_import)
 
     args = parser.parse_args(argv)
     return args.handler(args)
