@@ -1,0 +1,82 @@
+# MAGI-Sec
+
+**Evidence-based security verification through independent multi-agent consensus.**
+
+[한국어](README.ko.md) · [Architecture](docs/architecture.md) · [Roadmap](docs/roadmap.md) · [Contributing](CONTRIBUTING.md)
+
+MAGI-Sec aims to help developers and security teams identify, evaluate, and verify security findings by combining three independent perspectives. Instead of treating an AI-generated claim as a confirmed vulnerability, it combines independent judgments, verifiable evidence, and a reproducible consensus policy.
+
+> **Development status:** project foundation. The architecture below describes the intended system, not currently available scanning or agent execution features. No security assessment engine or model integration has been released.
+
+## The MAGI approach
+
+The default design has three independently isolated participants evaluating the same finding:
+
+| Participant | Perspective |
+| --- | --- |
+| MAGI-01 — Analyzer | Source code, configuration and potential security weaknesses |
+| MAGI-02 — Verifier | Authorized, bounded tests and reproducible evidence |
+| MAGI-03 — Auditor | Independent review, false positives, impact and evidence quality |
+
+```mermaid
+flowchart TD
+    S["Authorized assessment scope"] --> O["MAGI orchestration"]
+    O --> A["MAGI-01: Analyzer"]
+    O --> V["MAGI-02: Verifier"]
+    O --> U["MAGI-03: Auditor"]
+    A --> C["Evidence-aware consensus"]
+    V --> C
+    U --> C
+    C --> R["Report and suggested remediation"]
+```
+
+Each participant submits an independent verdict before seeing the others' initial judgments. The consensus engine retains minority opinions and requires evidence for confirmation. A simple 2-of-3 majority is a starting rule, not proof of correctness. Credible contradictory evidence triggers additional review rather than being outvoted.
+
+## Planned capabilities
+
+- Provider-neutral agents with configurable model and tool adapters.
+- Reusable security assessment skills based on the [Agent Skills](https://agentskills.io/) format.
+- Evidence-aware verdicts, minority opinions, and reproducible assessment records.
+- Read-only source review by default; active testing only under explicit authorization and scope controls.
+- API, authentication and authorization, and file-handling security verification.
+- Evaluation against synthetic, intentionally vulnerable and secure fixtures.
+- Versioned rules, machine-readable and human-readable reports.
+
+The security methodology will reference [OWASP WSTG](https://owasp.org/www-project-web-security-testing-guide/), [OWASP ASVS](https://owasp.org/www-project-application-security-verification-standard/), [OWASP API Security](https://owasp.org/www-project-api-security/) and [CWE](https://cwe.mitre.org/), with versioned references where applicable.
+
+## Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `src/magi_sec/` | Python package foundation; future orchestration, consensus, providers and testing policy |
+| `skills/` | Planned portable Agent Skills |
+| `docs/` | Architecture, development roadmap and decisions |
+| `tests/` | Automated tests and future controlled evaluation fixtures |
+| `.github/` | CI and contribution templates |
+
+## Development setup
+
+Python 3.12+ is required. The initial package has no runtime dependencies.
+
+```bash
+git clone https://github.com/MiSo-13/MAGI-Sec.git
+cd MAGI-Sec
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+python -m unittest discover -s tests -v
+```
+
+On Windows PowerShell, activate the environment with `.venv\\Scripts\\Activate.ps1`.
+
+These steps install and test the package scaffold only. There is no scanning CLI or API key configuration yet.
+
+## Responsible use
+
+Use MAGI-Sec only on systems you own or have explicit permission to assess. AI judgments are not a substitute for verified evidence or qualified review; a finding not detected is not a guarantee of security. See [SECURITY.md](SECURITY.md) for reporting and assessment boundaries.
+
+## Contributing and license
+
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
+
+Licensed under [Apache License 2.0](LICENSE).
