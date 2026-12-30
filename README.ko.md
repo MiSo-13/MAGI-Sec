@@ -6,7 +6,7 @@
 
 MAGI-Sec은 하나의 AI 판단에 의존하지 않고 서로 다른 관점에서 취약점 후보를 탐색·검토하여, 독립적인 판단과 실제 검증 근거를 토대로 합의하는 오픈소스 프로젝트입니다.
 
-> **개발 상태:** 독립적인 합의 코어를 구현하고 로컬 회귀 테스트를 추가했습니다. [합의 엔진 사용 예제](docs/consensus.md)를 확인할 수 있습니다. 에이전트 오케스트레이션, 실제 보안 검사, Codex/Claude Code 실행 어댑터 및 Nuclei 연동은 아직 제공되지 않습니다.
+> **개발 상태:** 합의 코어, 공통 리뷰 스킬 및 오프라인 결과 수집 CLI를 구현했습니다. [수동 리뷰 사용 방법](docs/manual-review.md) · [합의 엔진](docs/consensus.md). 실제 클라이언트 호출 검증, 자동 에이전트 실행 및 Nuclei 연동은 이후 단계입니다.
 
 ## MAGI 합의 구조
 
@@ -46,7 +46,21 @@ python -m unittest discover -s tests -v
 
 Windows PowerShell에서는 `.venv\\Scripts\\Activate.ps1`로 환경을 활성화할 수 있습니다.
 
-현재는 합의 라이브러리를 설치하고 회귀 테스트를 실행할 수 있습니다. 스캔 CLI와 모델/API 키 설정은 추후 개발할 예정입니다.
+## 리뷰 스킬 설치 및 결과 취합
+
+MAGI-Sec 저장소에서 다음 명령을 실행합니다.
+
+```bash
+magi-sec install-skill --checkout . --project /path/to/project --client both
+magi-sec review --request examples/manual-review/request.json \
+  --analyzer examples/manual-review/analyzer.json \
+  --verifier examples/manual-review/verifier.json \
+  --auditor examples/manual-review/auditor.json
+```
+
+Codex만 사용한다면 `--client codex`, Claude Code만 사용한다면 `--client claude`를 선택합니다. 설치는 기존 스킬을 덮어쓰지 않습니다.
+
+예제 결과는 합성 데이터로 작성한 독립 판정 예시이며 실제 AI 실행 결과가 아닙니다. 수동 사용 시 세 개의 별도 세션에서 공통 요청과 각 역할을 전달하고, 초기 판정끼리는 공유하지 않습니다. 상세 절차와 제약사항은 [수동 리뷰 가이드](docs/manual-review.md)를 참고하세요. 외부 스캔이나 API 호출은 발생하지 않으며 검증된 증거 없이 취약점을 확정하지 않습니다.
 
 ## 참여 및 라이선스
 

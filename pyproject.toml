@@ -17,6 +17,9 @@ classifiers = [
     "Topic :: Security",
 ]
 
+[project.scripts]
+magi-sec = "magi_sec.cli:main"
+
 [project.urls]
 Homepage = "https://github.com/MiSo-13/MAGI-Sec"
 Issues = "https://github.com/MiSo-13/MAGI-Sec/issues"

@@ -1,9 +1,10 @@
 # MAGI Skills
 
-This directory will contain reusable security assessment skills. No executable skill has been released yet.
+The canonical [magi-review](magi-review/SKILL.md) skill guides one
+independent, authorized read-only review and uses the shared
+[verdict contract](magi-review/references/verdict.md).
 
-Each future skill should follow the [Agent Skills format](https://agentskills.io/), including a `SKILL.md` with name, description, prerequisites, authorized workflow, evidence requirements and limitations. Include only necessary `scripts/`, `references/` and templates; execution authorization remains the responsibility of the harness.
-
-Maintain a single canonical skill package in this directory. The planned installer should copy only selected whole skills into the consuming project's documented Codex (.agents/skills/) or Claude Code (.claude/skills/) discovery path, refuse conflicts without explicit approval, and validate installations independently. No client-specific frontmatter is required for shared skills. Runtime orchestration is distinct from skill installation. See [requirements](../docs/requirements.md#r1--first-class-codex-and-claude-code-support).
-
-Initial candidates: security review, API security, authentication and authorization, file security. See the [roadmap](../docs/roadmap.md).
+Install it from a trusted checkout into a consuming project using
+`magi-sec install-skill --checkout . --project /path/to/project --client both`
+(or choose `codex` or `claude`). See the [manual review guide](../docs/manual-review.md).
+Actual client discovery/invocation and autonomous orchestration remain unverified.
