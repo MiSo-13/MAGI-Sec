@@ -90,4 +90,4 @@ The report's status is separate from the process exit code. Without a trusted
 verification boundary this CLI can produce POTENTIAL or INCONCLUSIVE, never
 CONFIRMED or a verified NOT_DETECTED. The application API allows a trusted
 Python caller to supply separately validated evidence and coverage, but this manual
-CLI cannot. Human review is still required. Nuclei integration remains planned; see the [experimental automated CLI](automated-review.md) for optional hosted text inference (live validation pending).
+CLI cannot. Human review is still required. The [offline Nuclei importer](nuclei-import.md) can generate these review requests from existing scan results; see the [experimental automated CLI](automated-review.md) for optional hosted text inference (live validation pending).

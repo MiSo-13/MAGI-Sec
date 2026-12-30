@@ -6,7 +6,7 @@
 
 MAGI-Sec aims to help developers and security teams identify, evaluate, and verify security findings by combining three independent perspectives. Instead of treating an AI-generated claim as a confirmed vulnerability, it combines independent judgments, verifiable evidence, and a reproducible consensus policy.
 
-> **Development status:** Deterministic consensus core, portable review skill, offline verdict collector and experimental isolated CLI adapters implemented. [Manual review quickstart](docs/manual-review.md) · [Consensus policy](docs/consensus.md). Live hosted client verification, scanning and Nuclei integration remain release gates. See [automated review](docs/automated-review.md) for the experimental Linux runner.
+> **Development status:** Deterministic consensus core, portable review skill, offline verdict collector, experimental isolated CLI adapters and offline Nuclei JSONL importer implemented. [Manual review quickstart](docs/manual-review.md) · [Consensus policy](docs/consensus.md). Live hosted client verification, CVE applicability and live scanner execution remain release gates. See [automated review](docs/automated-review.md) for the experimental Linux runner and [Nuclei evidence import](docs/nuclei-import.md) for the offline detector workflow.
 
 ## The MAGI approach
 
@@ -72,6 +72,13 @@ python -m unittest discover -s tests -v
 On Windows PowerShell, activate the environment with `.venv\\Scripts\\Activate.ps1`.
 
 These steps install the library and CLI and run regression tests. Try the [manual review quickstart](docs/manual-review.md) to install the shared skill or collect three local verdicts. No scanner or provider API configuration is required for this workflow. For the optional hosted execution mode, see [automated review](docs/automated-review.md).
+
+## Import existing Nuclei results
+
+For authorized scan output, use `magi-sec nuclei-import` with an exact origin
+scope, declared engine/catalog versions and a local HMAC key. It produces a
+pseudonymized candidate report and optionally batches review requests without
+launching a scan or calling models. See the [Nuclei import quickstart](docs/nuclei-import.md).
 
 ## Responsible use
 
