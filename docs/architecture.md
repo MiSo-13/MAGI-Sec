@@ -1,0 +1,52 @@
+# Architecture and consensus contract (design)
+
+This document describes intended behavior. Implementation begins after the foundation phase.
+
+## Layers and dependency direction
+
+- Domain: assessment scope, candidate finding identity, independent verdicts, evidence references, and deterministic consensus policy.
+- Application: plans assessments, distributes work, enforces lifecycle and budgets, collects independent results and invokes consensus.
+- Ports: provider, source analysis, test execution, evidence store and reporting contracts.
+- Adapters: optional AI provider/agent clients, analysis tools, local test runner, CLI and report serializers.
+- Skills: version-controlled procedural knowledge loaded by participants, not execution-time authority.
+
+Domain code must not depend on model SDKs, HTTP, process execution, or storage. Policy enforcement sits between adapters and every active tool action.
+
+## Assessment lifecycle
+
+1. Establish scope and permitted evidence sources; active tests are off by default.
+2. Discover candidate findings independently from authorized inputs. Normalize and deduplicate candidates by affected asset/component, location and weakness; do not merge unrelated findings based on labels alone.
+3. Assemble the same candidate identity and relevant source inputs for the three participants. Analyzer, Verifier and Auditor can gather complementary evidence through scoped tools, but do not receive each other's initial verdicts.
+4. Freeze one initial verdict per participant for the candidate. Missing, timed-out or invalid results are not votes for safety. Retain redacted evidence with source, timestamp and method.
+5. Apply a deterministic, versioned consensus policy. Preserve vote counts, contradictory evidence, failed tasks and policy version. A later review round is separate from initial votes.
+6. Report findings, scope and coverage limitations, recommended human review and remediation; support controlled retesting.
+
+## Participant output
+
+A participant should report a stable candidate identifier, role and run identifier, verdict (`VULNERABLE`, `NOT_DETECTED` or `ABSTAIN`), concise rationale, evidence references, tests attempted, and limitations. Evidence records should indicate provenance and whether independently reproducible; confidence is informative, not a substitute for validation. Evidence must be sanitized before storage or provider transmission.
+
+## Initial consensus policy (proposed)
+
+For the default three distinct participants:
+
+| Condition | Candidate result |
+| --- | --- |
+| At least two VULNERABLE votes, sufficient validated evidence, no unresolved credible contradiction | CONFIRMED |
+| At least two VULNERABLE votes, insufficient evidence | POTENTIAL |
+| At least two NOT_DETECTED votes, required authorized checks complete, no credible contrary evidence | NOT_DETECTED |
+| Credible contradictory evidence, unresolved disagreement, or insufficient votes/coverage | INCONCLUSIVE |
+| Required verification unavailable or not authorized, without evidence sufficient to assess | UNVERIFIED |
+
+The final implementation must define precedence explicitly and test all combinations, including duplicate voters, missing results and contradictory evidence. A majority cannot override strong contrary evidence. Distinguish a proposed weakness from demonstrated exposure; never infer severity solely from vote counts. Record model/tool versions and configuration as far as practical; model diversity and independence are configurable and cannot guarantee correctness.
+
+## Trust boundaries
+
+- Repository content, external responses, and LLM output are untrusted. Separate data from instructions and validate tool calls structurally.
+- Default to local source analysis; send only consented, minimized and redacted data to configured providers.
+- Active adapters fail closed on absent authorization, target scope, network restrictions, request/time budget or disallowed operation. Recheck scope after redirects and before tool actions; deny unexpected destinations.
+- Do not run destructive operations or target production by default. First integration tests must use isolated synthetic fixtures and local mock providers.
+- Reports preserve auditability without retaining secrets, sensitive raw response bodies or unnecessary PII.
+
+## Outputs and evaluation
+
+Plan a versioned JSON finding/report schema, Markdown reports and later SARIF export. Measure detection and false-positive rates, abstention/coverage, evidence correctness and agreement; evaluate against a labeled synthetic corpus including secure cases. Run deterministic consensus tests separately from nondeterministic model evaluations.

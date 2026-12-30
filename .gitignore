@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local credentials and configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+secrets/
+
+# Local assessment artifacts (never commit sensitive evidence)
+reports/
+evidence/
+artifacts/
+runs/
+*.log
+
+# Editor/OS
+.idea/
+.vscode/
+.DS_Store

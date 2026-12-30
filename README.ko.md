@@ -1,0 +1,56 @@
+# MAGI-Sec
+
+**독립적인 다중 에이전트 합의를 통한 증거 기반 보안 취약점 검증 프레임워크**
+
+[English](README.md) · [아키텍처](docs/architecture.md) · [로드맵](docs/roadmap.md)
+
+MAGI-Sec은 하나의 AI 판단에 의존하지 않고 서로 다른 관점에서 취약점 후보를 탐색·검토하여, 독립적인 판단과 실제 검증 근거를 토대로 합의하는 오픈소스 프로젝트입니다.
+
+> **개발 상태:** 초기 프로젝트 기반 구성 단계입니다. 아래 기능은 개발 목표이며 실제 취약점 검증 엔진과 AI 모델 연동은 아직 제공되지 않습니다.
+
+## MAGI 합의 구조
+
+| 구성 | 역할 |
+| --- | --- |
+| MAGI-01 — Analyzer | 코드 및 설정 분석, 취약점 후보 탐색 |
+| MAGI-02 — Verifier | 허가된 범위 내 테스트 및 재현 가능한 증거 확인 |
+| MAGI-03 — Auditor | 독립 재검토, 오탐 및 실제 보안 영향 판단 |
+
+기본 합의는 세 참가자의 독립적인 2/3 다수결입니다. 실제 취약점 확인에는 증거 검증이 필요하며 신뢰할 만한 반대 증거는 다수결만으로 배제하지 않습니다. 분석 실패, 검증 불가와 미탐지도 명확히 구분합니다.
+
+## 개발 목표
+
+- 특정 모델과 서비스에 종속되지 않는 에이전트 구성
+- Agent Skills 형식의 보안 검증 스킬 및 독립적인 테스트 하네스
+- 코드·API·인증·인가·파일 보안 검증
+- 검증 근거 및 소수 의견이 포함된 결과 보고서
+- 합성 정상/취약 테스트 픽스처를 활용한 정량적 품질 평가
+- 기본 읽기 전용 분석 및 허가된 테스트 범위 관리
+
+초기 검증 기준은 OWASP WSTG, ASVS, API Security 및 CWE를 참조합니다.
+
+## 개발 환경
+
+Python 3.12 이상이 필요합니다.
+
+```bash
+git clone https://github.com/MiSo-13/MAGI-Sec.git
+cd MAGI-Sec
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+python -m unittest discover -s tests -v
+```
+
+Windows PowerShell에서는 `.venv\\Scripts\\Activate.ps1`로 환경을 활성화할 수 있습니다.
+
+현재는 패키지 기반만 설치하고 테스트합니다. 스캔 CLI와 모델/API 키 설정은 추후 개발할 예정입니다.
+
+## 참여 및 라이선스
+
+- [기여 가이드](CONTRIBUTING.md)
+- [개발 및 AI 에이전트 규약](AGENTS.md)
+- [보안 정책](SECURITY.md)
+- [Apache License 2.0](LICENSE)
+
+소유하거나 명시적인 검증 권한을 받은 시스템에서만 사용해야 합니다.

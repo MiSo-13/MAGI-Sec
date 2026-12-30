@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "magi-sec"
+version = "0.0.0"
+description = "Evidence-based security verification through independent multi-agent consensus."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = []
+classifiers = [
+    "Development Status :: 1 - Planning",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Security",
+]
+
+[project.urls]
+Homepage = "https://github.com/MiSo-13/MAGI-Sec"
+Issues = "https://github.com/MiSo-13/MAGI-Sec/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
