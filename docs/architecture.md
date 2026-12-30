@@ -1,6 +1,6 @@
 # Architecture and consensus contract (design)
 
-This document describes intended behavior. Implementation begins after the foundation phase.
+This document describes intended behavior. Implementation begins after the foundation phase. See [product requirements](requirements.md) for acceptance gates.
 
 ## Layers and dependency direction
 
@@ -11,6 +11,12 @@ This document describes intended behavior. Implementation begins after the found
 - Skills: version-controlled procedural knowledge loaded by participants, not execution-time authority.
 
 Domain code must not depend on model SDKs, HTTP, process execution, or storage. Policy enforcement sits between adapters and every active tool action.
+
+## Client and detector adapters
+
+The canonical Agent Skills package is consumed by both Codex and Claude Code using their documented project-local discovery paths. The harness also plans optional real client adapters, with three independently configured sessions (Codex-only, Claude-only or mixed) submitting the same normalized verdict schema. Missing clients and process or model failures are distinct from verdicts. CLAUDE.md imports shared repository guidance from AGENTS.md; client-specific installation and execution mechanics stay outside the domain.
+
+Nuclei is an optional evidence adapter. Start with offline, sanitized JSONL ingestion and advisory applicability; add a constrained live runner later. Nuclei match data is tagged with provenance and is not an extra MAGI vote. Correlation with code and deployment evidence, required verification coverage, and contradictions remain inputs to consensus. Unknown weaknesses are candidates, not automatically known CVEs. See [R2](requirements.md#r2--nuclei-and-recent-vulnerability-verification) for boundaries and release criteria.
 
 ## Assessment lifecycle
 

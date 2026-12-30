@@ -2,11 +2,11 @@
 
 **Evidence-based security verification through independent multi-agent consensus.**
 
-[한국어](README.ko.md) · [Architecture](docs/architecture.md) · [Roadmap](docs/roadmap.md) · [Contributing](CONTRIBUTING.md)
+[한국어](README.ko.md) · [Architecture](docs/architecture.md) · [Roadmap](docs/roadmap.md) · [Requirements](docs/requirements.md) · [Contributing](CONTRIBUTING.md)
 
 MAGI-Sec aims to help developers and security teams identify, evaluate, and verify security findings by combining three independent perspectives. Instead of treating an AI-generated claim as a confirmed vulnerability, it combines independent judgments, verifiable evidence, and a reproducible consensus policy.
 
-> **Development status:** project foundation. The architecture below describes the intended system, not currently available scanning or agent execution features. No security assessment engine or model integration has been released.
+> **Development status:** project foundation. The architecture below describes the intended system, not currently available scanning or agent execution features. No security assessment engine, Codex/Claude Code runtime adapter, or Nuclei integration has been released.
 
 ## The MAGI approach
 
@@ -34,11 +34,13 @@ Each participant submits an independent verdict before seeing the others' initia
 
 ## Planned capabilities
 
-- Provider-neutral agents with configurable model and tool adapters.
+- First-class Codex and Claude Code support: portable skills and optional real client adapters; three independent participants may use either client or a mix.
 - Reusable security assessment skills based on the [Agent Skills](https://agentskills.io/) format.
 - Evidence-aware verdicts, minority opinions, and reproducible assessment records.
 - Read-only source review by default; active testing only under explicit authorization and scope controls.
 - API, authentication and authorization, and file-handling security verification.
+- Optional ProjectDiscovery Nuclei integration for published CVE checks and evidence ingestion; scanner matches require validation. Unknown weaknesses remain candidates, not guaranteed zero-day discovery.
+- Practical installable CLI, reproducible reports, documented failure states and real-client/scanner acceptance tests.
 - Evaluation against synthetic, intentionally vulnerable and secure fixtures.
 - Versioned rules, machine-readable and human-readable reports.
 

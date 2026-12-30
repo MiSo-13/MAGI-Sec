@@ -4,9 +4,11 @@
 Build a provider-neutral, evidence-based security verification framework. Default consensus involves three independently judging participants (Analyzer, Verifier, Auditor). Do not treat model agreement or an untested claim as proof. Read [architecture](docs/architecture.md), [roadmap](docs/roadmap.md), and [security policy](SECURITY.md) before implementing relevant changes.
 
 ## Development
+- Read [product requirements](docs/requirements.md) for mandatory Codex/Claude Code interoperability, Nuclei integration and real-use acceptance gates. Keep CLAUDE.md a thin entry point to these shared rules.
 - Python 3.12+; source layout under `src/magi_sec/`. Keep consensus and domain policy independent from provider, CLI, storage, and network adapters.
 - Keep provider integrations optional and configuration-driven. Do not add paid services, credentials, external network calls, or new dependencies without documenting the need.
 - Prefer small changes with type annotations, clear names, and focused tests. Avoid unrelated refactoring.
+- Codex and Claude Code are first-class clients. Keep canonical skills shared and validate both discovery and invocation; do not mark a provider supported based only on a mock. Do not require users to install both clients for single-client mode.
 - Skills should follow the Agent Skills format (`SKILL.md` with metadata, clear activation and ordered workflow); put scripts and references beside the relevant skill. Do not duplicate large third-party rule catalogs.
 - Record architectural changes and update user-facing docs with behavior changes. Do not claim scanning, provider support, or test outcomes that have not been implemented and validated.
 - Use a dedicated feature branch and a pull request targeting the default branch for normal changes. Do not force-push shared branches or merge without maintainer review.
@@ -19,4 +21,6 @@ Build a provider-neutral, evidence-based security verification framework. Defaul
 - Preserve independence of initial verdicts; collect all available assessments and record failures and abstentions. Correlated models may share errors.
 - Confirmation requires evidence and consensus; credible contradictions require review. A negative verdict is scoped non-detection, never proof of universal safety.
 - Do not automatically modify assessed systems, transmit source to external providers, or run destructive checks. Require explicit user consent for relevant data transfers and bounded testing.
+- Nuclei matches and advisory version matches are candidate evidence, not votes or proof. Import first; active scans require policy-enforced scope, reviewed pinned templates and constrained execution. Do not promise zero-day discovery or assign CVEs to unverified candidates.
+- Release claims require clean-install end-to-end validation, real client and scanner checks, and evaluated secure as well as vulnerable fixtures; document limitations.
 - Report suspected vulnerabilities in MAGI-Sec itself via the process in SECURITY.md, not a public issue with sensitive details.
