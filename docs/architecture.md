@@ -1,6 +1,6 @@
 # Architecture and consensus contract (design)
 
-The consensus domain, offline result collector and canonical review skill with project-local installer are implemented. Automatic independent session execution and provider/scanner integrations remain design goals. See [manual review](manual-review.md). See the [implemented policy, precedence and usage](consensus.md). See [product requirements](requirements.md) for acceptance gates.
+The consensus domain, offline result collector and canonical review skill with project-local installer are implemented. An experimental independent-session launcher for tool-disabled hosted text review is implemented; see [automated review](automated-review.md). Real provider validation and scanner integration remain release gates. See [manual review](manual-review.md). See the [implemented policy, precedence and usage](consensus.md). See [product requirements](requirements.md) for acceptance gates.
 
 ## Layers and dependency direction
 
@@ -14,7 +14,7 @@ Domain code must not depend on model SDKs, HTTP, process execution, or storage. 
 
 ## Client and detector adapters
 
-The canonical Agent Skills package is consumed by both Codex and Claude Code using their documented project-local discovery paths. The harness also plans optional real client adapters, with three independently configured sessions (Codex-only, Claude-only or mixed) submitting the same normalized verdict schema. Missing clients and process or model failures are distinct from verdicts. CLAUDE.md imports shared repository guidance from AGENTS.md; client-specific installation and execution mechanics stay outside the domain.
+The canonical Agent Skills package is consumed by both Codex and Claude Code using their documented project-local discovery paths. The harness has experimental local client adapters, with three independently configured sessions (Codex-only, Claude-only or mixed) submitting the same normalized verdict schema. Missing clients and process or model failures are distinct from verdicts. CLAUDE.md imports shared repository guidance from AGENTS.md; client-specific installation and execution mechanics stay outside the domain.
 
 Nuclei is an optional evidence adapter. Start with offline, sanitized JSONL ingestion and advisory applicability; add a constrained live runner later. Nuclei match data is tagged with provenance and is not an extra MAGI vote. Correlation with code and deployment evidence, required verification coverage, and contradictions remain inputs to consensus. Unknown weaknesses are candidates, not automatically known CVEs. See [R2](requirements.md#r2--nuclei-and-recent-vulnerability-verification) for boundaries and release criteria.
 

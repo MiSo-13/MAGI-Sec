@@ -1,0 +1,150 @@
+"""Run initial participant sessions independently, then evaluate consensus."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from enum import StrEnum
+import re
+from typing import Protocol
+from uuid import uuid4
+
+from magi_sec.domain.consensus import evaluate_consensus
+from magi_sec.domain.models import (
+    AssessmentState, ConsensusDecision, ParticipantAssessment, ParticipantRole,
+)
+
+from .review import (
+    ReviewInputError, ReviewRequest, parse_verdict,
+)
+
+
+class Client(StrEnum):
+    CODEX = "codex"
+    CLAUDE = "claude"
+
+
+@dataclass(frozen=True, slots=True)
+class ParticipantConfig:
+    client: Client
+    model: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.client, Client):
+            raise ValueError("unknown client")
+        if self.model is not None and (
+            not isinstance(self.model, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}", self.model)
+        ):
+            raise ValueError("invalid model identifier")
+
+
+@dataclass(frozen=True, slots=True)
+class SessionResult:
+    state: AssessmentState
+    client_version: str | None = None
+    verdict: bytes | None = None
+    diagnostic: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.state, AssessmentState):
+            raise ValueError("unknown session state")
+        if (self.state is AssessmentState.COMPLETED and not isinstance(self.verdict, bytes)) or (
+            self.state is not AssessmentState.COMPLETED and self.verdict is not None
+        ):
+            raise ValueError("only completed sessions may return verdict bytes")
+
+
+class ParticipantAdapter(Protocol):
+    def run(
+        self, request: ReviewRequest, role: ParticipantRole, run_id: str,
+        config: ParticipantConfig,
+    ) -> SessionResult: ...
+
+
+@dataclass(frozen=True, slots=True)
+class SessionSummary:
+    role: ParticipantRole
+    run_id: str
+    client: Client
+    requested_model: str | None
+    client_version: str | None
+    state: AssessmentState
+    diagnostic: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionReport:
+    decision: ConsensusDecision
+    sessions: tuple[SessionSummary, ...]
+
+
+def run_independent_review(
+    request: ReviewRequest,
+    configs: Mapping[ParticipantRole, ParticipantConfig],
+    adapters: Mapping[Client, ParticipantAdapter],
+) -> ExecutionReport:
+    """Invoke exactly one session per configured role; never share verdicts.
+
+    Adapters are responsible for execution isolation. Missing and unsuccessful
+    sessions remain explicit non-votes. Provider/model claims from the model
+    are discarded; actual requested configuration is separate metadata.
+    """
+    if (
+        len(configs) != len(ParticipantRole)
+        or any(not isinstance(role, ParticipantRole) for role in configs)
+        or set(configs) != set(ParticipantRole)
+        or any(not isinstance(config, ParticipantConfig) for config in configs.values())
+    ):
+        raise ValueError("exactly three participant configurations are required")
+
+    assessments: list[ParticipantAssessment] = []
+    cancelled = False
+    summaries: list[SessionSummary] = []
+    for role in ParticipantRole:
+        config = configs[role]
+        run_id = f"{role.value}-{uuid4().hex}"
+        adapter = adapters.get(config.client)
+        if cancelled:
+            result = SessionResult(AssessmentState.CANCELLED, diagnostic="cancelled_before_launch")
+        elif adapter is None:
+            result = SessionResult(AssessmentState.UNAVAILABLE, diagnostic="client_unavailable")
+        else:
+            try:
+                result = adapter.run(request, role, run_id, config)
+                if not isinstance(result, SessionResult):
+                    raise ValueError("invalid adapter result")
+            except KeyboardInterrupt:
+                cancelled = True
+                result = SessionResult(AssessmentState.CANCELLED, diagnostic="cancelled")
+            except Exception:
+                # No raw adapter exception in a potentially public report.
+                result = SessionResult(AssessmentState.FAILED, diagnostic="adapter_failure")
+        state, diagnostic = result.state, result.diagnostic
+        if state is AssessmentState.COMPLETED:
+            try:
+                assert result.verdict is not None
+                assessment = parse_verdict(result.verdict, request, role)
+                if assessment.run_id != run_id:
+                    raise ReviewInputError("participant session identity mismatch")
+                assessments.append(replace(assessment, provider=config.client.value, model_version=None))
+            except ReviewInputError:
+                state = AssessmentState.INVALID
+                diagnostic = "invalid_verdict"
+        if state is not AssessmentState.COMPLETED:
+            assessments.append(ParticipantAssessment(
+                scope_id=request.candidate.scope_id,
+                candidate_id=request.candidate.candidate_id,
+                round_id=request.round_id,
+                role=role, run_id=run_id, state=state,
+                rationale="Participant session did not return a valid verdict.",
+                provider=config.client.value,
+            ))
+        summaries.append(SessionSummary(
+            role, run_id, config.client, config.model, result.client_version, state, diagnostic,
+        ))
+
+    decision = evaluate_consensus(
+        request.candidate, request.round_id, assessments, request.observations,
+    )
+    return ExecutionReport(decision, tuple(summaries))

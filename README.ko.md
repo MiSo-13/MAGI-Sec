@@ -6,7 +6,7 @@
 
 MAGI-Sec은 하나의 AI 판단에 의존하지 않고 서로 다른 관점에서 취약점 후보를 탐색·검토하여, 독립적인 판단과 실제 검증 근거를 토대로 합의하는 오픈소스 프로젝트입니다.
 
-> **개발 상태:** 합의 코어, 공통 리뷰 스킬 및 오프라인 결과 수집 CLI를 구현했습니다. [수동 리뷰 사용 방법](docs/manual-review.md) · [합의 엔진](docs/consensus.md). 실제 클라이언트 호출 검증, 자동 에이전트 실행 및 Nuclei 연동은 이후 단계입니다.
+> **개발 상태:** 합의 코어, 공통 리뷰 스킬, 오프라인 결과 수집 CLI 및 실험적 독립 클라이언트 실행 어댑터를 구현했습니다. [수동 리뷰 사용 방법](docs/manual-review.md) · [합의 엔진](docs/consensus.md). 실제 호스티드 추론 검증 및 Nuclei 연동은 이후 단계입니다. [자동 리뷰 가이드](docs/automated-review.md)
 
 ## MAGI 합의 구조
 
@@ -61,6 +61,20 @@ magi-sec review --request examples/manual-review/request.json \
 Codex만 사용한다면 `--client codex`, Claude Code만 사용한다면 `--client claude`를 선택합니다. 설치는 기존 스킬을 덮어쓰지 않습니다.
 
 예제 결과는 합성 데이터로 작성한 독립 판정 예시이며 실제 AI 실행 결과가 아닙니다. 수동 사용 시 세 개의 별도 세션에서 공통 요청과 각 역할을 전달하고, 초기 판정끼리는 공유하지 않습니다. 상세 절차와 제약사항은 [수동 리뷰 가이드](docs/manual-review.md)를 참고하세요. 외부 스캔이나 API 호출은 발생하지 않으며 검증된 증거 없이 취약점을 확정하지 않습니다.
+
+## 자동 독립 리뷰 (실험적)
+
+Linux의 Bubblewrap 격리 환경과 선택한 네이티브 CLI 및 API 인증 환경 변수가 필요합니다.
+실제 사용 시 전송할 리뷰 요청을 사전에 검토·비식별화하고, 제공자 비용과 데이터 전송에 동의해야 합니다.
+
+```bash
+magi-sec doctor --client codex
+magi-sec run --request examples/manual-review/request.json --client codex --allow-provider-transfer
+```
+
+`--client claude`를 지정하면 Claude Code만 사용하며, `--auditor claude`처럼 역할별 혼합 구성이 가능합니다.
+현재 구현은 허가된 요청 데이터만 전송하는 도구 비활성 텍스트 리뷰로, 소스 자동 탐색이나 스캔은 하지 않습니다.
+실제 모델 추론과 전체 호환성은 아직 검증하지 않았습니다. [상세 사용 방법 및 제약](docs/automated-review.md)
 
 ## 참여 및 라이선스
 
