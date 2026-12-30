@@ -1,0 +1,42 @@
+{
+  "version": "1.100.0",
+  "results": [
+    {
+      "check_id": "synthetic.missing-authorization-control",
+      "path": "src/synthetic/handlers.py",
+      "start": {
+        "line": 10,
+        "col": 5,
+        "offset": 100
+      },
+      "end": {
+        "line": 12,
+        "col": 20,
+        "offset": 150
+      },
+      "extra": {
+        "severity": "WARNING",
+        "message": "SYNTHETIC-DESCRIPTION-DO-NOT-RETAIN",
+        "lines": "SYNTHETIC-SOURCE-DO-NOT-RETAIN",
+        "metavars": {
+          "$VALUE": {
+            "abstract_content": "SYNTHETIC-METAVAR"
+          }
+        },
+        "metadata": {
+          "category": "security",
+          "cwe": [
+            "CWE-862: Missing Authorization"
+          ]
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "paths": {
+    "scanned": [
+      "src/synthetic/handlers.py"
+    ]
+  },
+  "skipped_rules": []
+}

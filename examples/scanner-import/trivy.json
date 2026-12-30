@@ -1,0 +1,33 @@
+{
+  "SchemaVersion": 2,
+  "ArtifactName": "synthetic/backend:demo",
+  "ArtifactType": "container_image",
+  "Trivy": {
+    "Version": "0.69.0"
+  },
+  "Results": [
+    {
+      "Target": "private/synthetic/pom.xml",
+      "Class": "lang-pkgs",
+      "Type": "jar",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "SYNTHETIC-ADVISORY-001",
+          "PkgName": "example.synthetic:sample-library",
+          "InstalledVersion": "1.0.0",
+          "FixedVersion": "1.0.1",
+          "Status": "fixed",
+          "Severity": "HIGH",
+          "PkgPath": "private/synthetic/sample-library.jar",
+          "PkgIdentifier": {
+            "PURL": "pkg:maven/example.synthetic/sample-library@1.0.0"
+          },
+          "Description": "SYNTHETIC-ADVISORY-TEXT",
+          "CweIDs": [
+            "CWE-20"
+          ]
+        }
+      ]
+    }
+  ]
+}
