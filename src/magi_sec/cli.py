@@ -17,7 +17,10 @@ from magi_sec.adapters.assessment_batch import (
     DEFAULT_MAX_SESSIONS, DEFAULT_MAX_SECONDS, plan_batch, preview_batch, run_batch,
 )
 from magi_sec.adapters.benchmark_workspace import (
-    prepare_benchmark, evaluate_benchmark, render_benchmark_markdown,
+    prepare_benchmark, evaluate_benchmark, load_prepared_benchmark, render_benchmark_markdown,
+)
+from magi_sec.adapters.benchmark_batch import (
+    DEFAULT_BENCHMARK_MAX_SESSIONS, plan_benchmark_batch, preview_benchmark_batch, run_benchmark_batch,
 )
 from magi_sec.adapters.document_io import open_regular_document, read_document
 from magi_sec.adapters.iac_import import import_checkov, import_trivy_config
@@ -383,6 +386,47 @@ def _benchmark_evaluate(args: argparse.Namespace) -> int:
     return 3 if report["has_warnings"] else 0
 
 
+def _benchmark_run(args: argparse.Namespace) -> int:
+    if not args.dry_run and not args.allow_provider_transfer:
+        print("magi-sec: hosted benchmark requires --allow-provider-transfer; "
+              "inspect the synthetic requests and provider usage costs first", file=sys.stderr)
+        return 2
+    try:
+        key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
+        configs = _participant_configs(args)
+        prepared = load_prepared_benchmark(args.run_dir, key, require_valid=True)
+        plan = plan_benchmark_batch(
+            prepared, candidate_ids=args.candidate, all_candidates=args.all_candidates,
+            max_sessions=args.max_sessions, max_seconds=args.max_seconds,
+            session_timeout=args.timeout,
+        )
+        if args.dry_run:
+            output = preview_benchmark_batch(prepared, plan, configs)
+            sys.stdout.write(json.dumps(output, ensure_ascii=True, indent=2) + "\n")
+            return 0
+        print(f"magi-sec: hosted benchmark reviewing {len(plan.candidate_ids)} selected cases "
+              f"({plan.planned_sessions} planned sessions; {plan.max_seconds}s batch budget)",
+              file=sys.stderr)
+        report = run_benchmark_batch(
+            prepared, key, plan, configs,
+            {Client.CODEX: args.codex_bin, Client.CLAUDE: args.claude_bin},
+            allow_provider_transfer=args.allow_provider_transfer,
+        )
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError, ValueError):
+        print("magi-sec: invalid benchmark bundle or participant configuration", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130
+    sys.stdout.write(render_benchmark_markdown(report) if args.format == "markdown"
+                     else json.dumps(report, ensure_ascii=True, indent=2) + "\n")
+    if report["execution"]["stop_reason"] == "CANCELLED":
+        return 130
+    return 3 if report["has_warnings"] or report["execution"]["stop_reason"] != "NONE" else 0
+
+
 def _timeout(value: str) -> int:
     try:
         result = int(value)
@@ -410,17 +454,22 @@ def main(argv: list[str] | None = None) -> int:
     run = subparsers.add_parser("run", help="Run three isolated hosted client sessions.")
     run.add_argument("--request", required=True, type=Path)
     batch = subparsers.add_parser("assessment-run", help="Run bounded hosted reviews of a sealed assessment.")
-    batch.add_argument("--run-dir", type=Path, required=True)
-    selection = batch.add_mutually_exclusive_group(required=True)
-    selection.add_argument("--all-candidates", action="store_true")
-    selection.add_argument("--candidate", action="append", help="Exact candidate ID; repeat for multiple candidates.")
-    batch.add_argument("--max-sessions", type=int, default=DEFAULT_MAX_SESSIONS)
-    batch.add_argument("--max-seconds", type=int, default=DEFAULT_MAX_SECONDS)
-    batch.add_argument("--dry-run", action="store_true", help="Print the verified execution plan only; no clients launched.")
-    batch.add_argument("--format", choices=("json", "markdown"), default="json")
-    batch.set_defaults(handler=_assessment_run)
+    benchmark_run = subparsers.add_parser("benchmark-run", help="Run bounded hosted reviews and score the fixed benchmark.")
+    for command, handler, max_sessions in (
+        (batch, _assessment_run, DEFAULT_MAX_SESSIONS),
+        (benchmark_run, _benchmark_run, DEFAULT_BENCHMARK_MAX_SESSIONS),
+    ):
+        command.add_argument("--run-dir", type=Path, required=True)
+        selection = command.add_mutually_exclusive_group(required=True)
+        selection.add_argument("--all-candidates", action="store_true")
+        selection.add_argument("--candidate", action="append", help="Exact candidate ID; repeat for multiple candidates.")
+        command.add_argument("--max-sessions", type=int, default=max_sessions)
+        command.add_argument("--max-seconds", type=int, default=DEFAULT_MAX_SECONDS)
+        command.add_argument("--dry-run", action="store_true", help="Print the verified execution plan only; no clients launched.")
+        command.add_argument("--format", choices=("json", "markdown"), default="json")
+        command.set_defaults(handler=handler)
 
-    for execution in (run, batch):
+    for execution in (run, batch, benchmark_run):
         execution.add_argument("--client", choices=tuple(Client), default=Client.CODEX,
                      help="Default client for all roles; override each role if needed.")
         for role_name in ("analyzer", "verifier", "auditor"):
@@ -434,7 +483,7 @@ def main(argv: list[str] | None = None) -> int:
     doctor = subparsers.add_parser("doctor", help="Offline client capability and sandbox probe.")
     doctor.add_argument("--client", choices=("codex", "claude", "both"), default="both")
     doctor.set_defaults(handler=_doctor)
-    for command in (run, batch, doctor):
+    for command in (run, batch, benchmark_run, doctor):
         command.add_argument("--codex-bin", help="Path to a trusted native Codex ELF binary.")
         command.add_argument("--claude-bin", help="Path to a trusted native Claude Code ELF binary.")
 

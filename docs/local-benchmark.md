@@ -6,11 +6,14 @@ test, a production proof of security, or a measured AI accuracy result.
 
 It exercises protected application operations through fixed in-process
 Python test doubles with synthetic account, tenant and record identifiers.
-No network listener, HTTP client, subprocess, external dependency, arbitrary
-target, credential/token, source filesystem, or provider call is involved.
-All inputs and operations are defined by the installed corpus and cannot be
-extended by a JSON review request. Spring Boot/Django framework integration
-and real scanner/AI acceptance tests remain future work.
+The fixture verifier and the prepare/manual-evaluate commands use no network
+listener, HTTP client, subprocess, external dependency, arbitrary target,
+credential/token, source filesystem or provider call. The optional
+`benchmark-run` connects only these verified requests to the existing
+isolated hosted reviewer after explicit transfer consent. All local fixture
+operations are defined by the installed corpus and cannot be extended by a
+JSON review request. Spring Boot/Django framework integration and actual
+scanner/AI acceptance tests remain future work.
 
 ## Corpus and oracle
 
@@ -97,8 +100,8 @@ label registry. Review and redact before saving one existing-contract verdict
 per role in the corresponding directory (for example
 `verdicts/MAGI-01/api-01.json`). The evaluator itself never calls a provider.
 The existing `assessment-run` command targets detector assessment bundles,
-not this benchmark bundle; automatic benchmark reviewer invocation is a
-separate future integration.
+not this benchmark bundle; use `benchmark-run` below for optional hosted
+review instead of collecting manual files.
 
 Run with the original key:
 
@@ -125,14 +128,106 @@ are omitted. The output reports only fixture-specific coverage;
 production coverage and session independence remain NOT_ATTESTED/not_attested.
 The benchmark workspace is not modified by evaluation.
 
+## Optional hosted reviewer integration
+
+Use the same prepared bundle and HMAC key. The experimental Linux
+[automated-review prerequisites](automated-review.md) apply: trusted native
+CLI binaries, Bubblewrap, and API-based provider authentication. The existing
+subscription login store is not reused. Actual hosted compatibility is still
+unverified; no provider call is needed for the default offline workflow.
+
+First preview the full corpus without constructing a provider client:
+
+```bash
+magi-sec benchmark-run --run-dir runs/local-benchmark \
+  --all-candidates --client codex --auditor claude \
+  --max-sessions 36 --max-seconds 600 --dry-run
+```
+
+Preview verifies the HMAC seal, all prepared requests, and all 12 fresh local
+fixture oracles; it then prints the exact selection, manifest seal, roles,
+requested models, limits and expected session count. It reads no provider
+credentials or login store, and transfers nothing. The live command repeats
+the same fail-closed preflight. A changed or broken fixture, changed request
+or invalid budget aborts the entire hosted pass before any client is
+constructed, even if the affected candidate was not selected. A resealed
+arbitrary prompt cannot be transmitted: each request must exactly match
+the current installed fixture's regenerated JSON.
+
+After inspecting the synthetic requests, confirming the provider's data
+processing rules and accepting possible API charges, explicitly opt in:
+
+```bash
+umask 077
+magi-sec benchmark-run --run-dir runs/local-benchmark \
+  --all-candidates --client codex --auditor claude \
+  --max-sessions 36 --max-seconds 600 --timeout 120 \
+  --allow-provider-transfer > runs/hosted-benchmark.json
+```
+
+- Choose `--client codex` or `--client claude` for a single provider, or
+  override individual roles with `--analyzer`, `--verifier`, `--auditor`.
+  The model/binary options are the same as for `assessment-run`. Only selected
+  providers are constructed.
+- The default full-corpus session budget is 36 (3 per case), configurable
+  from 3–300. To run fewer cases, replace `--all-candidates` with repeatable
+  `--candidate EXACT_ID` arguments from the manifest. The count of selected
+  cases times three must fit the limit before launching any CLI.
+- The shared batch deadline defaults to 600 seconds (1–3600); per inference
+  session timeout defaults to 120 seconds (1–300). Capability probes and
+  inference subprocesses are clipped to the remaining shared deadline.
+  Offline preflight and final rendering are outside this budget. There
+  are no automatic retries. The limit is client sessions/time, not API
+  request count, token use or monetary spend.
+- The runner sends only the canonical synthetic review request, assigned
+  role and fresh run ID, with tools disabled in the existing fresh namespace.
+  The expected label, validated oracle records and peer judgments are not
+  passed to the model. The hosted process shares the host network; this
+  is not an OS destination allowlist. No active checks against external
+  targets are authorized.
+- The automatic pass ignores and does not overwrite existing manual verdict
+  files. The report is written to stdout; no raw provider response is
+  retained. Run IDs remain keyed digests; response digests are null in
+  hosted mode (there are no retained raw verdict files). No checkpoint
+  resume or automatic retry is provided.
+- `--format markdown` emits a Markdown report for that invocation instead
+  of JSON. Running the live command twice dispatches a second set of
+  sessions and may incur additional charges. Preview always emits JSON.
+
+The same application-layer batch runner is used for detector assessments
+and benchmark evaluation. The latter accepts only the intact fixed corpus
+and applies independently reexecuted fixture evidence *after* each candidate's
+initial typed participant judgments have returned. The fixture evidence
+does not create any votes. The same validated initial assessments are reused
+for the evidence-aware decision, without trusting model-supplied coverage
+or passing validated evidence into the model request.
+
+Authentication failures, unavailable/unsupported clients, malformed
+verdicts, timeouts and cancellations are reported instead of voting.
+A failure of one role does not stop other roles unless the common deadline
+or cancellation requires it. A handled session interruption stops dispatch
+and emits a partial report; interruption outside the coordinator, process
+termination or output I/O failure may leave no report. Unselected cases are
+visible as UNAVAILABLE with unresolved predictions. Both JSON and Markdown
+record hosted selection, client/session state and dispatch counts; JSON
+also records requested models, probed client versions and fixed diagnostics.
+Requested model/version is not attestation of the model actually served,
+and a dispatched session does not necessarily indicate a successful provider
+call. The workspace remains unchanged.
+
 ## Metrics
 
-The result reports two matrices over **oracle-valid cases only**:
+The result reports two aggregate matrices and three individual-role matrices over
+**all oracle-valid cases**, including unselected cases as unresolved:
 
 - Initial majority: at least two VULNERABLE = positive, at least two
   NOT_DETECTED = negative; otherwise unresolved.
 - Evidence-aware consensus: CONFIRMED = positive, NOT_DETECTED = negative;
   POTENTIAL, INCONCLUSIVE and UNVERIFIED = unresolved.
+- Individual roles: VULNERABLE = positive, NOT_DETECTED = negative;
+  ABSTAIN, missing or unsuccessful = unresolved. Role scores help inspect
+  disagreements but mix the role prompt and configured provider/model;
+  they are not a controlled general comparison of model quality.
 
 The expected label defines the positive/negative classes. TP/FP/TN/FN
 count only explicit positive or negative decisions. Unresolved positives
@@ -162,14 +257,25 @@ wrong-majority paths (including the evidence-conflict override) and are
 submitted verdicts, the actual CLI produces 12 valid fixture oracles,
 36 UNAVAILABLE roles, 12 INCONCLUSIVE decisions and zero decision coverage.
 No precision or resolved accuracy can be calculated in this mode.
+The installed hosted CLI smoke test also previews 36 sessions and reports
+all 36 as UNAVAILABLE, with 12 INCONCLUSIVE decisions, when both executable
+paths are deliberately nonexistent. The development environment's offline
+doctor reported `sandbox_or_version_probe_failed` for Codex and
+`native_client_unavailable` for Claude Code. No hosted inference or actual
+model accuracy was established; the real-client gate remains required.
 
-- 0: successful preparation, or evaluation with complete role responses and
-  valid oracles; not a security pass or a required metric threshold.
-- 2: invalid inputs, key/seal/request integrity failure, existing output
-  directory, or preparation oracle failure.
-- 3: evaluation report with missing/failed/invalid reviews or invalid oracles.
-  Inspect the partial report.
+- 0: successful preparation, valid hosted preview, or evaluation with
+  complete role responses and valid oracles; not a security pass or a
+  required metric threshold.
+- 2: invalid inputs, key/seal/request integrity failure, missing transfer
+  consent, invalid selection/budget, existing output directory, or required
+  oracle failure.
+- 3: evaluation report with missing/failed/invalid/unselected reviews,
+  invalid offline oracles or exhausted hosted deadline. Inspect the
+  partial report.
+- 130: cancelled hosted execution; partial report if handled during review.
 
-Default CI remains the existing single Python test job. Actual framework
+Default CI remains the existing single Python test job, with synthetic hosted
+client responses only. Actual framework
 fixtures, real detectors, authorized hosted reviewer runs and blinded,
 larger diverse evaluation corpora are required before production claims.

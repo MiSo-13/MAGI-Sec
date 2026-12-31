@@ -85,7 +85,10 @@ cases and six policy-satisfying controls exercise principal, account status,
 ownership, tenant, administrator and download-cache boundaries. It compares
 initial majority and evidence-aware consensus using separately counted
 unresolved decisions, precision, recall and decision coverage. No network,
-real credentials or external providers are used by these commands. See the
+real credentials or external providers are used by these commands.
+Optionally use `benchmark-run` to preview and run the full or selected fixed
+corpus through bounded, opt-in Codex/Claude sessions; reports include per-role
+metrics as well as initial majority and evidence-aware consensus. See the
 [local benchmark guide](docs/local-benchmark.md); framework-level and actual
 AI/scanner accuracy remain unverified.
 

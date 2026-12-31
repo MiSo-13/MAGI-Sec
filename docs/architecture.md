@@ -83,7 +83,14 @@ attest coverage and are excluded from the evaluation matrices. No data-driven
 target, program execution or model claim can extend this authority.
 The unchanged consensus engine receives those typed records and the
 independently collected verdicts. Metrics distinguish initial majority,
-verified consensus, explicit incorrect decisions and unresolved cases.
+verified consensus, individual role predictions, explicit incorrect
+decisions and unresolved cases. The optional hosted benchmark mode checks
+the entire installed corpus regenerates the sealed requests before any
+client construction and shares the bounded session runner with detector
+assessments. Only unvalidated request observations enter that runner;
+typed independent verdicts are subsequently adjudicated with fixture-only
+evidence. Unselected/failed cases remain unresolved in the full-corpus
+metrics. Manual and hosted reviews are separate passes.
 
 ## Outputs and evaluation
 
