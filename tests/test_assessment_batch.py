@@ -208,7 +208,7 @@ class BatchTests(unittest.TestCase):
         def advance(*args):
             clock[0] += 2
         self.clients[Client.CODEX].behavior = advance
-        with self.factory(), patch("magi_sec.adapters.assessment_batch.time.monotonic", side_effect=lambda: clock[0]):
+        with self.factory(), patch("magi_sec.adapters.hosted_batch.time.monotonic", side_effect=lambda: clock[0]):
             code, report, _ = self.invoke(["--all-candidates", "--max-seconds", "1", "--allow-provider-transfer"])
         self.assertEqual(code, 3)
         self.assertEqual(report["execution"]["stop_reason"], "DEADLINE")
@@ -222,7 +222,7 @@ class BatchTests(unittest.TestCase):
                 clock[0] += 1
                 return SessionResult(AssessmentState.TIMEOUT, diagnostic="timeout")
         self.clients[Client.CODEX].behavior = last
-        with self.factory(), patch("magi_sec.adapters.assessment_batch.time.monotonic", side_effect=lambda: clock[0]):
+        with self.factory(), patch("magi_sec.adapters.hosted_batch.time.monotonic", side_effect=lambda: clock[0]):
             code, report, _ = self.invoke(["--candidate", self.ids[0], "--max-seconds", "1", "--allow-provider-transfer"])
         self.assertEqual(code, 3)
         self.assertEqual(report["execution"]["stop_reason"], "DEADLINE")

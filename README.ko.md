@@ -102,10 +102,20 @@ magi-sec benchmark-prepare --output-dir runs/local-benchmark --round-id round-01
 magi-sec benchmark-evaluate --run-dir runs/local-benchmark --format markdown
 ```
 
-준비·평가 명령은 외부 네트워크나 AI를 실행하지 않습니다. 모델 판정 파일은
-별도 독립 세션에서 작성한 뒤 평가할 수 있습니다. 현재 검증 범위는
-내장 합성 API뿐이며 Spring/Django의 실제 프레임워크 동작이나 운영 시스템,
-AI 자체의 탐지 정확도를 증명하지 않습니다. [벤치마크 사용 방법](docs/local-benchmark.md)
+준비·수동 평가 명령은 외부 네트워크나 AI를 실행하지 않습니다. 자동 평가를
+사용하려면 같은 HMAC 키와 준비된 워크스페이스에서 먼저 실행 계획을 확인합니다.
+
+```bash
+magi-sec benchmark-run --run-dir runs/local-benchmark --all-candidates \
+  --client codex --auditor claude --max-sessions 36 --max-seconds 600 --dry-run
+```
+
+`--dry-run` 대신 `--allow-provider-transfer`를 지정하면 승인된 독립 세션에서
+누락·실패·취소를 반영해 역할별, 초기 다수결, 증거 기반 합의의 지표를 출력합니다.
+실제 실행에는 기존 Linux 격리 환경과 제공자 API 인증이 필요하며 비용이 발생할 수
+있습니다. 현재 검증 범위는 내장 합성 API뿐이며 Spring/Django의 실제 프레임워크
+동작이나 운영 시스템, 실제 AI의 탐지 정확도 및 제공자 호환성을 아직 증명하지
+않았습니다. [벤치마크 사용 방법](docs/local-benchmark.md)
 
 ## 다양한 보안 도구의 기존 점검 결과 가져오기
 

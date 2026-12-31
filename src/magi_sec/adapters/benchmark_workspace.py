@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import asdict
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 import hashlib
 import hmac
@@ -12,14 +13,14 @@ import os
 import re
 from pathlib import Path
 
-from magi_sec.application.benchmark import Metrics, majority_prediction, verified_prediction
+from magi_sec.application.benchmark import Metrics, majority_prediction, participant_prediction, verified_prediction
 from magi_sec.application.detector_identity import DetectorInputError, fingerprint, safe_label
 from magi_sec.application.review import (
-    REQUEST_SCHEMA, ReviewInputError, collect_review, decode_object, parse_request,
+    REQUEST_SCHEMA, ReviewInputError, ReviewRequest, collect_review, decode_object, parse_request,
 )
-from magi_sec.domain.consensus import POLICY_VERSION
+from magi_sec.domain.consensus import POLICY_VERSION, evaluate_consensus
 from magi_sec.domain.models import (
-    AssessmentState, CheckState, EvidenceDirection, EvidenceRecord, EvidenceValidation,
+    AssessmentState, CheckState, ConsensusDecision, EvidenceDirection, EvidenceRecord, EvidenceValidation,
     FindingStatus, ParticipantRole, RequiredCheck, VerificationCoverage,
 )
 
@@ -159,29 +160,100 @@ def _read_verdicts(directory: Path, case_id: str, key: bytes) -> tuple[dict, dic
     return responses, digests
 
 
-def evaluate_benchmark(directory: Path, key: bytes) -> dict:
-    """Reexecute the fixed oracle, then score initial votes and verified decisions.
+@dataclass(frozen=True, slots=True)
+class PreparedCase:
+    case: FixtureCase
+    raw: bytes
+    request: ReviewRequest
+    result: FixtureResult
+    valid: bool
+    verified_at: datetime
 
-    Neither request, label file, model response, nor editable report may
-    assert validation or coverage. Evidence is minted only within this
-    fixed fixture scope from this invocation's repeatable behavior tests.
+
+@dataclass(frozen=True, slots=True)
+class PreparedBenchmark:
+    manifest: dict
+    cases: tuple[PreparedCase, ...]
+
+
+def load_prepared_benchmark(directory: Path, key: bytes, *, require_valid: bool = False) -> PreparedBenchmark:
+    """Verify the entire inventory, then rerun the fixed local fixture oracle.
+
+    Hosted review requires every request to be exactly regenerated from the
+    built-in corpus, even if an operator selects only a subset. A key holder
+    cannot use a resealed arbitrary request as a hosted benchmark prompt.
     """
     manifest, requests = _load(directory, key)
+    prepared = []
+    for case in CASES:
+        raw = requests[case.case_id]
+        request = parse_request(raw)
+        result = execute_fixture(case)
+        valid = _oracle_valid(case, result) and hmac.compare_digest(
+            raw, _request(case, result, manifest["round_id"], manifest["observed_at"]),
+        )
+        prepared.append(PreparedCase(case, raw, request, result, valid, datetime.now(UTC)))
+    benchmark = PreparedBenchmark(manifest, tuple(prepared))
+    if require_valid:
+        require_hosted_corpus(benchmark)
+    return benchmark
+
+
+def require_hosted_corpus(prepared: PreparedBenchmark) -> tuple[str, ...]:
+    """Reject any noncanonical in-memory request before hosted dispatch."""
+    manifest = prepared.manifest
+    if (
+        manifest.get("scope_id") != FIXTURE_SCOPE
+        or manifest.get("corpus_version") != CORPUS_VERSION
+        or manifest.get("policy_version") != POLICY_VERSION
+        or tuple(item.case for item in prepared.cases) != CASES
+    ):
+        raise DetectorInputError("hosted benchmark requires the intact built-in fixture corpus")
+    for item in prepared.cases:
+        if (
+            not item.valid or not _oracle_valid(item.case, item.result)
+            or not hmac.compare_digest(item.raw, _request(
+                item.case, item.result, manifest["round_id"], manifest["observed_at"],
+            ))
+            or item.request != parse_request(item.raw)
+        ):
+            raise DetectorInputError("benchmark request or fixture differs from built-in oracle; prepare a new bundle")
+    return tuple(item.case.case_id for item in prepared.cases)
+
+
+def evaluate_benchmark(directory: Path, key: bytes) -> dict:
+    """Reexecute the fixed oracle, then score independent local verdict files."""
+    prepared = load_prepared_benchmark(directory, key)
+
+    def review(request: ReviewRequest) -> tuple[ConsensusDecision, dict, dict]:
+        responses, digests = _read_verdicts(directory, request.candidate.candidate_id, key)
+        return collect_review(request, responses), digests, {}
+
+    return build_benchmark_report(prepared, key, review)
+
+
+def build_benchmark_report(
+    prepared: PreparedBenchmark, key: bytes,
+    review: Callable[[ReviewRequest], tuple[ConsensusDecision, dict, dict]],
+    *, review_mode: str = "manual_files",
+) -> dict:
+    """Apply fixture-only evidence after initial independent judgments.
+
+    The trusted fixture records are built here, never passed to the reviewer.
+    The original typed assessments are re-adjudicated without trusting model
+    claims, saved aggregate decisions or uploaded verification artifacts.
+    """
+    manifest = prepared.manifest
     majority_metrics, verified_metrics = Metrics(), Metrics()
+    role_metrics = {role: Metrics() for role in ParticipantRole}
     states, statuses = Counter(), Counter()
     findings = []
     invalid_oracles = 0
     validated_cases = 0
     evidence_count = 0
-    for case in CASES:
-        raw = requests[case.case_id]
-        request = parse_request(raw)
-        result = execute_fixture(case)
-        # Verify the prepared observation is still exactly what this build
-        # produces. A changed fixture cannot inherit earlier review evidence.
-        valid = _oracle_valid(case, result) and hmac.compare_digest(
-            raw, _request(case, result, manifest["round_id"], manifest["observed_at"]),
-        )
+    for item in prepared.cases:
+        case, raw, request, result, valid = item.case, item.raw, item.request, item.result, item.valid
+        initial, digests, execution = review(request)
         trusted_evidence = ()
         if valid:
             validated_cases += 1
@@ -191,7 +263,7 @@ def evaluate_benchmark(directory: Path, key: bytes) -> dict:
                 evidence_id="fixture-verified-behavior", scope_id=FIXTURE_SCOPE,
                 candidate_id=case.case_id, round_id=manifest["round_id"],
                 source="built-in local fixture verifier", method="two fresh in-process probe sequences",
-                observed_at=datetime.now(UTC), reference=result.observations[0].boundary,
+                observed_at=item.verified_at, reference=result.observations[0].boundary,
                 direction=result.direction, validation=EvidenceValidation.VALIDATED,
                 reproducible=True, source_version=CORPUS_VERSION,
             ),)
@@ -201,9 +273,11 @@ def evaluate_benchmark(directory: Path, key: bytes) -> dict:
             # A changed or broken oracle grants no trusted coverage.
             coverage_checks = tuple(RequiredCheck(check.check_id, CheckState.UNAVAILABLE) for check in result.checks)
         coverage = VerificationCoverage(FIXTURE_SCOPE, case.case_id, manifest["round_id"], coverage_checks)
-        responses, digests = _read_verdicts(directory, case.case_id, key)
-        decision = collect_review(request, responses, trusted_evidence=trusted_evidence, trusted_coverage=coverage)
-        majority = majority_prediction(decision)
+        decision = evaluate_consensus(
+            request.candidate, request.round_id, initial.assessments,
+            (*request.observations, *trusted_evidence), coverage,
+        )
+        majority = majority_prediction(initial)
         verified = verified_prediction(decision)
         if valid:
             expected_positive = case.expected is EvidenceDirection.SUPPORTS
@@ -213,6 +287,11 @@ def evaluate_benchmark(directory: Path, key: bytes) -> dict:
         # free text, claimed provider, raw run ID or response is exported.
         participants = []
         for assessment in decision.assessments:
+            if valid:
+                role_metrics[assessment.role].add(
+                    expected_positive=case.expected is EvidenceDirection.SUPPORTS,
+                    prediction=participant_prediction(assessment.verdict),
+                )
             states[assessment.state.value] += 1
             participants.append({
                 "role": assessment.role.value, "state": assessment.state.value,
@@ -238,6 +317,7 @@ def evaluate_benchmark(directory: Path, key: bytes) -> dict:
             "majority_prediction": majority.value, "verified_prediction": verified.value,
             "status": decision.status.value, "reason": decision.reason.value, "votes": asdict(decision.votes),
             "participants": participants,
+            **({"execution": execution} if execution else {}),
         })
     expected_results = len(CASES) * len(ParticipantRole)
     return {
@@ -247,6 +327,7 @@ def evaluate_benchmark(directory: Path, key: bytes) -> dict:
         "prepared_at": manifest["observed_at"],
         "evaluated_at": datetime.now(UTC).isoformat(),
         "evaluation_scope": "built_in_in_process_fixtures_only",
+        "review_mode": review_mode,
         "session_isolation": "not_attested", "production_coverage": "NOT_ATTESTED",
         "has_warnings": invalid_oracles > 0 or states[AssessmentState.COMPLETED.value] != expected_results,
         "counts": {
@@ -257,6 +338,7 @@ def evaluate_benchmark(directory: Path, key: bytes) -> dict:
             "abstaining_participants": sum(f["votes"]["abstain"] for f in findings),
         },
         "metrics": {"initial_majority": majority_metrics.report(), "evidence_aware_consensus": verified_metrics.report()},
+        "role_metrics": {role.value: role_metrics[role].report() for role in ParticipantRole},
         "findings": findings,
     }
 
@@ -269,6 +351,14 @@ def render_benchmark_markdown(report: dict) -> str:
         f"Invalid oracles: {report['counts']['invalid_oracles']}",
         "", "| Metric | Initial majority | Evidence-aware consensus |", "| --- | ---: | ---: |",
     ]
+    if "execution" in report:
+        execution = report["execution"]
+        lines[6:6] = [
+            f"Hosted review: {execution['selected_candidates']}/{execution['total_candidates']} cases selected · "
+            f"{execution['dispatched_sessions']}/{execution['planned_sessions']} sessions dispatched · "
+            f"Stop: {execution['stop_reason']}",
+            "Metrics include all oracle-valid cases; unselected roles are unresolved.", "",
+        ]
     left, right = report["metrics"]["initial_majority"], report["metrics"]["evidence_aware_consensus"]
 
     def display(value: float | int | None) -> str:
@@ -278,10 +368,29 @@ def render_benchmark_markdown(report: dict) -> str:
 
     for name in left:
         lines.append(f"| {name} | {display(left[name])} | {display(right[name])} |")
+    lines.extend(["", "## Individual role metrics", "",
+                  "| Metric | MAGI-01 | MAGI-02 | MAGI-03 |", "| --- | ---: | ---: | ---: |"])
+    for name in left:
+        values = " | ".join(display(report["role_metrics"][role.value][name]) for role in ParticipantRole)
+        lines.append(f"| {name} | {values} |")
     lines.extend(["", "## Fixture-level results", "",
                   "| Candidate | Control | Expected | Oracle valid | Majority | Consensus |",
                   "| --- | --- | --- | --- | --- | --- |"])
     for item in report["findings"]:
         lines.append(f"| {item['candidate_id']} | {item['control']} | {item['expected']} | "
                      f"{'Yes' if item['oracle_valid'] else 'No'} | {item['majority_prediction']} | {item['status']} |")
+    if "execution" in report:
+        lines.extend(["", "## Hosted review sessions", "",
+                      "| Candidate | Role | Client | State | Dispatched |",
+                      "| --- | --- | --- | --- | --- |"])
+        for finding in report["findings"]:
+            execution = finding["execution"]
+            if not execution["selected"]:
+                lines.append(f"| {finding['candidate_id']} | — | — | NOT_SELECTED | No |")
+                continue
+            for session in execution["sessions"]:
+                lines.append(
+                    f"| {finding['candidate_id']} | {session['role']} | {session['client']} | "
+                    f"{session['state']} | {'Yes' if session['dispatched'] else 'No'} |"
+                )
     return "\n".join(lines) + "\n"

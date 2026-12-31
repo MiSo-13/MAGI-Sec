@@ -8,6 +8,11 @@ scanners, access the assessed source tree, run verification tests, or validate
 vulnerabilities. Hosted inference is opt-in; real client authentication and
 inference compatibility remain unverified release gates.
 
+For the fixed labeled fixture corpus instead of detector-imported candidates,
+use [benchmark-run](local-benchmark.md#optional-hosted-reviewer-integration),
+which shares the same bounded session runner but requires the built-in
+fixture oracle to reproduce every request before any provider transfer.
+
 ## Preview first (offline)
 
 Use the prepared synthetic bundle from the offline guide, or an explicitly

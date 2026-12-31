@@ -5,13 +5,21 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
-from magi_sec.domain.models import ConsensusDecision, FindingStatus
+from magi_sec.domain.models import ConsensusDecision, FindingStatus, Verdict
 
 
 class Prediction(StrEnum):
     POSITIVE = "POSITIVE"
     NEGATIVE = "NEGATIVE"
     UNRESOLVED = "UNRESOLVED"
+
+
+def participant_prediction(verdict: Verdict | None) -> Prediction:
+    if verdict is Verdict.VULNERABLE:
+        return Prediction.POSITIVE
+    if verdict is Verdict.NOT_DETECTED:
+        return Prediction.NEGATIVE
+    return Prediction.UNRESOLVED
 
 
 def majority_prediction(decision: ConsensusDecision) -> Prediction:
