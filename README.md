@@ -89,8 +89,19 @@ real credentials or external providers are used by these commands.
 Optionally use `benchmark-run` to preview and run the full or selected fixed
 corpus through bounded, opt-in Codex/Claude sessions; reports include per-role
 metrics as well as initial majority and evidence-aware consensus. See the
-[local benchmark guide](docs/local-benchmark.md); framework-level and actual
-AI/scanner accuracy remain unverified.
+[local benchmark guide](docs/local-benchmark.md). For actual Django/DRF
+framework execution (still synthetic fixtures, not a deployed application),
+install the optional extra on Linux:
+
+```bash
+python -m pip install '.[django-lab]'
+magi-sec benchmark-prepare --corpus django --output-dir runs/django-benchmark --round-id round-01
+magi-sec benchmark-evaluate --run-dir runs/django-benchmark --format markdown
+```
+
+See the [Django benchmark guide](docs/django-benchmark.md) for setup, the
+shared HMAC key and hosted preview. Actual AI/scanner accuracy and production
+coverage remain unverified.
 
 ## Import existing security scanner results
 

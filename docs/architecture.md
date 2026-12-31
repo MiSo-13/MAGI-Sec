@@ -74,7 +74,7 @@ The implemented [versioned policy](consensus.md) defines precedence explicitly a
 ## Fixed local fixture evidence and evaluation boundary
 
 The [local benchmark](local-benchmark.md) is a separate, versioned, fixed
-in-process corpus. It verifies its sealed prepared requests before running
+in-process corpus by default. It verifies its sealed prepared requests before running
 the same installed fixture cases twice with fresh synthetic identity context,
 then compares an authorized baseline and the observed policy boundary.
 A repeatable matching oracle may construct validated evidence and coverage
@@ -91,6 +91,16 @@ assessments. Only unvalidated request observations enter that runner;
 typed independent verdicts are subsequently adjudicated with fixture-only
 evidence. Unselected/failed cases remain unresolved in the full-corpus
 metrics. Manual and hosted reviews are separate passes.
+
+The optional [Django/DRF fixture corpus](django-benchmark.md) shares the same
+review and consensus flow but uses a different allowlisted corpus version,
+candidate IDs and evidence scope. A bounded fresh Linux interpreter executes
+fixed trusted fixture code using the real DRF test client and private
+in-memory SQLite. No arbitrary settings, code, URL or database is accepted.
+The sealed manifest contains the framework/Python/SQLite versions, which
+must exactly match on evaluation; no fallback to test doubles is allowed.
+This worker is process isolation for trusted code, not an OS sandbox for
+untrusted applications. The default corpus requires no framework extra.
 
 ## Outputs and evaluation
 

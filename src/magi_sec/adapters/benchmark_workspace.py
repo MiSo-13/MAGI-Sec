@@ -25,7 +25,9 @@ from magi_sec.domain.models import (
 )
 
 from .document_io import read_document, require_directory, write_new_document
-from .local_fixtures import CASES, CORPUS_VERSION, FIXTURE_SCOPE, FixtureCase, FixtureResult, execute_fixture
+from .django_fixtures import run_django_corpus, runtime_valid
+from .fixture_corpus import DJANGO_CORPUS, LOCAL_CORPUS, FixtureCorpus, corpus_by_name, corpus_by_version
+from .local_fixtures import FixtureCase, FixtureResult, execute_fixture
 
 MANIFEST_SCHEMA = "magi-benchmark-manifest/1"
 REPORT_SCHEMA = "magi-benchmark-report/1"
@@ -43,19 +45,20 @@ def _seal(key: bytes, data: dict) -> str:
     return fingerprint(key, "benchmark-manifest/1", _encode(data).decode("ascii"))
 
 
-def _request(case: FixtureCase, result: FixtureResult, round_id: str, observed_at: str) -> bytes:
+def _request(case: FixtureCase, result: FixtureResult, round_id: str, observed_at: str,
+             corpus: FixtureCorpus = LOCAL_CORPUS) -> bytes:
     # No expected label, omitted control, validated direction or trusted check
     # state is copied. The reviewer sees the policy and minimized observations.
     observation = result.observations[0]
     return _encode({
-        "schema_version": REQUEST_SCHEMA, "scope_id": FIXTURE_SCOPE,
-        "candidate_id": case.case_id, "round_id": round_id, "asset": "in-process-synthetic-api",
+        "schema_version": REQUEST_SCHEMA, "scope_id": corpus.scope_id,
+        "candidate_id": case.case_id, "round_id": round_id, "asset": corpus.asset,
         "weakness": case.weakness, "location": case.control.value,
         "observations": [
             {"evidence_id": "fixture-policy", "source": "synthetic API contract",
              "method": "policy review", "reference": case.policy, "observed_at": observed_at},
-            {"evidence_id": "fixture-observation", "source": "in-process fixture response",
-             "method": "bounded local behavior check", "reference":
+            {"evidence_id": "fixture-observation", "source": corpus.observation_source,
+             "method": corpus.observation_method, "reference":
                  f"Authorized baseline: {'available' if observation.baseline_ok else 'unavailable'}; "
                  f"boundary observation: {observation.boundary}.", "observed_at": observed_at},
         ],
@@ -66,24 +69,42 @@ def _oracle_valid(case: FixtureCase, result: FixtureResult) -> bool:
     return result.valid and result.direction is case.expected
 
 
-def prepare_benchmark(destination: Path, key: bytes, round_id: str) -> dict:
+def _execute_corpus(corpus: FixtureCorpus) -> tuple[dict[str, FixtureResult], dict[str, str] | None]:
+    if corpus == LOCAL_CORPUS:
+        return {case.case_id: execute_fixture(case) for case in corpus.cases}, None
+    if corpus == DJANGO_CORPUS:
+        return run_django_corpus()
+    raise DetectorInputError("unsupported benchmark corpus")
+
+
+def _manifest_runtime_valid(manifest: dict, corpus: FixtureCorpus) -> bool:
+    if corpus == LOCAL_CORPUS:
+        return "runtime" not in manifest
+    return corpus == DJANGO_CORPUS and runtime_valid(manifest.get("runtime"))
+
+
+def prepare_benchmark(destination: Path, key: bytes, round_id: str, *, corpus_name: str = "local") -> dict:
     """Execute only the fixed corpus, then prepare separate local review requests."""
     safe_label(round_id)
     if os.path.lexists(destination):
         raise DetectorInputError("benchmark destination already exists")
+    corpus = corpus_by_name(corpus_name)
     observed_at = datetime.now(UTC).isoformat()
+    results, runtime = _execute_corpus(corpus)
     requests = {}
-    for case in CASES:
-        result = execute_fixture(case)
+    for case in corpus.cases:
+        result = results[case.case_id]
         if not _oracle_valid(case, result):
             raise DetectorInputError("benchmark fixture failed its labeled oracle; no bundle prepared")
-        requests[case.case_id] = _request(case, result, round_id, observed_at)
+        requests[case.case_id] = _request(case, result, round_id, observed_at, corpus)
     manifest = {
-        "schema_version": MANIFEST_SCHEMA, "corpus_version": CORPUS_VERSION,
-        "scope_id": FIXTURE_SCOPE, "round_id": round_id, "policy_version": POLICY_VERSION,
-        "observed_at": observed_at, "fixture_cases": len(CASES),
+        "schema_version": MANIFEST_SCHEMA, "corpus_version": corpus.version,
+        "scope_id": corpus.scope_id, "round_id": round_id, "policy_version": POLICY_VERSION,
+        "observed_at": observed_at, "fixture_cases": len(corpus.cases),
         "requests": [{"candidate_id": ident, "request_sha256": _sha(raw)} for ident, raw in requests.items()],
     }
+    if runtime is not None:
+        manifest["runtime"] = runtime
     manifest["manifest_hmac_sha256"] = _seal(key, manifest)
     destination.mkdir(mode=0o700)
     (destination / "requests").mkdir(mode=0o700)
@@ -96,19 +117,20 @@ def prepare_benchmark(destination: Path, key: bytes, round_id: str) -> dict:
     return manifest
 
 
-def _load(directory: Path, key: bytes) -> tuple[dict, dict[str, bytes]]:
+def _load(directory: Path, key: bytes) -> tuple[dict, dict[str, bytes], FixtureCorpus]:
     require_directory(directory)
     manifest = decode_object(read_document(directory / "manifest.json"))
     seal = manifest.pop("manifest_hmac_sha256", None)
     if not isinstance(seal, str) or not re.fullmatch(r"[0-9a-f]{64}", seal) or not hmac.compare_digest(seal, _seal(key, manifest)):
         raise DetectorInputError("benchmark manifest seal mismatch")
     manifest["manifest_hmac_sha256"] = seal
+    corpus = corpus_by_version(manifest.get("corpus_version"))
     if (
         manifest.get("schema_version") != MANIFEST_SCHEMA
-        or manifest.get("corpus_version") != CORPUS_VERSION
-        or manifest.get("scope_id") != FIXTURE_SCOPE
+        or not _manifest_runtime_valid(manifest, corpus)
+        or manifest.get("scope_id") != corpus.scope_id
         or manifest.get("policy_version") != POLICY_VERSION
-        or manifest.get("fixture_cases") != len(CASES)
+        or manifest.get("fixture_cases") != len(corpus.cases)
     ):
         raise DetectorInputError("benchmark corpus, scope or policy version mismatch")
     safe_label(manifest.get("round_id"))
@@ -119,14 +141,14 @@ def _load(directory: Path, key: bytes) -> tuple[dict, dict[str, bytes]]:
     except (ValueError, OverflowError):
         raise DetectorInputError("invalid benchmark observation time") from None
     entries = manifest.get("requests")
-    if not isinstance(entries, list) or len(entries) != len(CASES):
+    if not isinstance(entries, list) or len(entries) != len(corpus.cases):
         raise DetectorInputError("invalid benchmark request inventory")
     require_directory(directory / "requests")
     require_directory(directory / "verdicts")
     for role in ParticipantRole:
         require_directory(directory / "verdicts" / role.value)
     requests = {}
-    for case, entry in zip(CASES, entries, strict=True):
+    for case, entry in zip(corpus.cases, entries, strict=True):
         if not isinstance(entry, dict) or entry.get("candidate_id") != case.case_id:
             raise DetectorInputError("benchmark candidate identity mismatch")
         raw = read_document(directory / "requests" / f"{case.case_id}.json")
@@ -134,13 +156,13 @@ def _load(directory: Path, key: bytes) -> tuple[dict, dict[str, bytes]]:
             raise DetectorInputError("benchmark request integrity mismatch")
         request = parse_request(raw)
         if (
-            request.candidate.scope_id != FIXTURE_SCOPE or request.candidate.candidate_id != case.case_id
+            request.candidate.scope_id != corpus.scope_id or request.candidate.candidate_id != case.case_id
             or request.round_id != manifest["round_id"] or request.candidate.weakness != case.weakness
             or request.candidate.location != case.control.value
         ):
             raise DetectorInputError("benchmark request identity mismatch")
         requests[case.case_id] = raw
-    return manifest, requests
+    return manifest, requests, corpus
 
 
 def _read_verdicts(directory: Path, case_id: str, key: bytes) -> tuple[dict, dict]:
@@ -174,6 +196,7 @@ class PreparedCase:
 class PreparedBenchmark:
     manifest: dict
     cases: tuple[PreparedCase, ...]
+    corpus: FixtureCorpus = LOCAL_CORPUS
 
 
 def load_prepared_benchmark(directory: Path, key: bytes, *, require_valid: bool = False) -> PreparedBenchmark:
@@ -183,17 +206,20 @@ def load_prepared_benchmark(directory: Path, key: bytes, *, require_valid: bool 
     built-in corpus, even if an operator selects only a subset. A key holder
     cannot use a resealed arbitrary request as a hosted benchmark prompt.
     """
-    manifest, requests = _load(directory, key)
+    manifest, requests, corpus = _load(directory, key)
+    results, runtime = _execute_corpus(corpus)
+    if runtime != manifest.get("runtime"):
+        raise DetectorInputError("benchmark fixture runtime changed; prepare a new bundle")
     prepared = []
-    for case in CASES:
+    for case in corpus.cases:
         raw = requests[case.case_id]
         request = parse_request(raw)
-        result = execute_fixture(case)
+        result = results[case.case_id]
         valid = _oracle_valid(case, result) and hmac.compare_digest(
-            raw, _request(case, result, manifest["round_id"], manifest["observed_at"]),
+            raw, _request(case, result, manifest["round_id"], manifest["observed_at"], corpus),
         )
         prepared.append(PreparedCase(case, raw, request, result, valid, datetime.now(UTC)))
-    benchmark = PreparedBenchmark(manifest, tuple(prepared))
+    benchmark = PreparedBenchmark(manifest, tuple(prepared), corpus)
     if require_valid:
         require_hosted_corpus(benchmark)
     return benchmark
@@ -202,18 +228,20 @@ def load_prepared_benchmark(directory: Path, key: bytes, *, require_valid: bool 
 def require_hosted_corpus(prepared: PreparedBenchmark) -> tuple[str, ...]:
     """Reject any noncanonical in-memory request before hosted dispatch."""
     manifest = prepared.manifest
+    corpus = corpus_by_version(manifest.get("corpus_version"))
     if (
-        manifest.get("scope_id") != FIXTURE_SCOPE
-        or manifest.get("corpus_version") != CORPUS_VERSION
+        prepared.corpus != corpus
+        or manifest.get("scope_id") != corpus.scope_id
+        or not _manifest_runtime_valid(manifest, corpus)
         or manifest.get("policy_version") != POLICY_VERSION
-        or tuple(item.case for item in prepared.cases) != CASES
+        or tuple(item.case for item in prepared.cases) != corpus.cases
     ):
         raise DetectorInputError("hosted benchmark requires the intact built-in fixture corpus")
     for item in prepared.cases:
         if (
             not item.valid or not _oracle_valid(item.case, item.result)
             or not hmac.compare_digest(item.raw, _request(
-                item.case, item.result, manifest["round_id"], manifest["observed_at"],
+                item.case, item.result, manifest["round_id"], manifest["observed_at"], corpus,
             ))
             or item.request != parse_request(item.raw)
         ):
@@ -244,6 +272,7 @@ def build_benchmark_report(
     claims, saved aggregate decisions or uploaded verification artifacts.
     """
     manifest = prepared.manifest
+    corpus = prepared.corpus
     majority_metrics, verified_metrics = Metrics(), Metrics()
     role_metrics = {role: Metrics() for role in ParticipantRole}
     states, statuses = Counter(), Counter()
@@ -260,19 +289,19 @@ def build_benchmark_report(
             evidence_count += 1
             assert result.direction is not None
             trusted_evidence = (EvidenceRecord(
-                evidence_id="fixture-verified-behavior", scope_id=FIXTURE_SCOPE,
+                evidence_id="fixture-verified-behavior", scope_id=corpus.scope_id,
                 candidate_id=case.case_id, round_id=manifest["round_id"],
-                source="built-in local fixture verifier", method="two fresh in-process probe sequences",
+                source=corpus.evidence_source, method=corpus.evidence_method,
                 observed_at=item.verified_at, reference=result.observations[0].boundary,
                 direction=result.direction, validation=EvidenceValidation.VALIDATED,
-                reproducible=True, source_version=CORPUS_VERSION,
+                reproducible=True, source_version=corpus.version,
             ),)
             coverage_checks = result.checks
         else:
             invalid_oracles += 1
             # A changed or broken oracle grants no trusted coverage.
             coverage_checks = tuple(RequiredCheck(check.check_id, CheckState.UNAVAILABLE) for check in result.checks)
-        coverage = VerificationCoverage(FIXTURE_SCOPE, case.case_id, manifest["round_id"], coverage_checks)
+        coverage = VerificationCoverage(corpus.scope_id, case.case_id, manifest["round_id"], coverage_checks)
         decision = evaluate_consensus(
             request.candidate, request.round_id, initial.assessments,
             (*request.observations, *trusted_evidence), coverage,
@@ -319,19 +348,20 @@ def build_benchmark_report(
             "participants": participants,
             **({"execution": execution} if execution else {}),
         })
-    expected_results = len(CASES) * len(ParticipantRole)
+    expected_results = len(corpus.cases) * len(ParticipantRole)
     return {
-        "schema_version": REPORT_SCHEMA, "corpus_version": CORPUS_VERSION,
-        "scope_id": FIXTURE_SCOPE, "round_id": manifest["round_id"], "policy_version": POLICY_VERSION,
+        "schema_version": REPORT_SCHEMA, "corpus_version": corpus.version,
+        "scope_id": corpus.scope_id, "round_id": manifest["round_id"], "policy_version": POLICY_VERSION,
         "manifest_hmac_sha256": manifest["manifest_hmac_sha256"],
         "prepared_at": manifest["observed_at"],
         "evaluated_at": datetime.now(UTC).isoformat(),
-        "evaluation_scope": "built_in_in_process_fixtures_only",
+        "evaluation_scope": corpus.evaluation_scope,
+        **({"runtime": manifest["runtime"]} if "runtime" in manifest else {}),
         "review_mode": review_mode,
         "session_isolation": "not_attested", "production_coverage": "NOT_ATTESTED",
         "has_warnings": invalid_oracles > 0 or states[AssessmentState.COMPLETED.value] != expected_results,
         "counts": {
-            "cases": len(CASES), "valid_oracles": validated_cases, "invalid_oracles": invalid_oracles,
+            "cases": len(corpus.cases), "valid_oracles": validated_cases, "invalid_oracles": invalid_oracles,
             "validated_fixture_records": evidence_count, "expected_participant_results": expected_results,
             "participant_states": {state.value: states[state.value] for state in AssessmentState},
             "finding_statuses": {status.value: statuses[status.value] for status in FindingStatus},
@@ -359,6 +389,9 @@ def render_benchmark_markdown(report: dict) -> str:
             f"Stop: {execution['stop_reason']}",
             "Metrics include all oracle-valid cases; unselected roles are unresolved.", "",
         ]
+    if "runtime" in report:
+        versions = " · ".join(f"{name}: {version}" for name, version in sorted(report["runtime"].items()))
+        lines[4:4] = [f"Fixture runtime: {versions}", ""]
     left, right = report["metrics"]["initial_majority"], report["metrics"]["evidence_aware_consensus"]
 
     def display(value: float | int | None) -> str:
