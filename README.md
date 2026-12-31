@@ -6,7 +6,7 @@
 
 MAGI-Sec aims to help developers and security teams identify, evaluate, and verify security findings by combining three independent perspectives. Instead of treating an AI-generated claim as a confirmed vulnerability, it combines independent judgments, verifiable evidence, and a reproducible consensus policy.
 
-> **Development status:** Deterministic consensus core, portable review skill, offline verdict collector, experimental isolated CLI adapters and offline Nuclei, Semgrep, Trivy, Gitleaks and Checkov detector importers implemented (including Trivy config). [Manual review quickstart](docs/manual-review.md) · [Consensus policy](docs/consensus.md). Offline OSV advisory comparison for Trivy candidates and a sealed multi-source assessment workspace with opt-in bounded hosted batch review are implemented. The fixed Semgrep CE synthetic execution lab and constrained Nuclei HTTP fixture launcher are implemented; real isolated Nuclei execution remains unverified. Live hosted client verification, authoritative CVE applicability and constrained active scanner execution remain release gates. See [automated review](docs/automated-review.md) for the experimental Linux runner and [multi-detector evidence import](docs/scanner-import.md) for the offline detector workflow.
+> **Development status:** Deterministic consensus core, portable review skill, offline verdict collector, experimental isolated CLI adapters and offline Nuclei, Semgrep, Trivy, Gitleaks and Checkov detector importers implemented (including Trivy config). [Manual review quickstart](docs/manual-review.md) · [Consensus policy](docs/consensus.md). Offline OSV advisory comparison for Trivy candidates and a sealed multi-source assessment workspace with opt-in bounded hosted batch review are implemented. The fixed Semgrep CE and Trivy SBOM synthetic execution labs and constrained Nuclei HTTP fixture launcher are implemented; real isolated Nuclei execution remains unverified. Live hosted client verification, authoritative CVE applicability and constrained active scanner execution remain release gates. See [automated review](docs/automated-review.md) for the experimental Linux runner and [multi-detector evidence import](docs/scanner-import.md) for the offline detector workflow.
 
 ## The MAGI approach
 
@@ -123,6 +123,15 @@ installation, commands, execution boundaries and optional tests. The [Nuclei HTT
 for the pinned official engine and fixed benign loopback fixtures. Its
 network namespace preflight is fail-closed; actual isolated execution
 and actual model validation remain unverified.
+
+## Real Trivy SBOM acceptance lab
+
+The optional [Trivy SBOM lab](docs/trivy-lab.md) uses a pinned official engine
+and a caller-provided recent vulnerability DB to compare two built-in CycloneDX
+fixtures for a particular CVE. All reported matches are retained as unvalidated
+review candidates; no caller project, container image or live system is scanned.
+Both advisory labels passed the real-engine gate. No DB download or scanner
+installation is added to default CI.
 
 ## Responsible use
 
