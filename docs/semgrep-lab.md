@@ -68,7 +68,7 @@ requested. This is **not** an OS-enforced network/mount sandbox; trust the
 installed scanner and run this only with the synthetic fixtures. Scanning
 untrusted or real repository files with this launcher is deliberately
 unsupported. In the development environment the active network namespace
-probe was denied; Nuclei's constrained HTTP acceptance gate remains open.
+probe was denied; the [Nuclei constrained HTTP launcher](nuclei-lab.md) is implemented with a fail-closed preflight, but its real HTTP acceptance gate remains open.
 
 ## Inspect results and use MAGI
 

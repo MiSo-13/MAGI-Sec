@@ -1,5 +1,10 @@
 # Offline Nuclei evidence workflow (stage 3A)
 
+For the optional constrained fixed synthetic HTTP fixture launcher, see
+[Nuclei lab](nuclei-lab.md). Its engine/template checks passed, but real
+isolated HTTP execution has not yet been verified; this import command
+continues to work independently without launching a scanner.
+
 MAGI-Sec imports the JSONL output of an **existing authorized Nuclei scan**, groups
 reported matches, redacts raw evidence by construction, and creates standard
 review requests for the three MAGI participants. It does not start Nuclei, fetch

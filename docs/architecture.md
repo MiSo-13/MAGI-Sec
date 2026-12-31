@@ -48,7 +48,19 @@ authority: all three candidates remain unvalidated, independent verdicts
 are separate, and the absence of a scanner match is not a negative vote.
 No arbitrary source paths or rules are accepted, and the subprocess is
 bounded but not an OS-enforced network/mount sandbox. Generalized real-source
-execution and network-bound Nuclei execution therefore remain separate gates.
+execution remains a separate gate.
+
+The [Nuclei HTTP fixture lab](nuclei-lab.md) implements a stricter active
+boundary for a pinned official binary and exactly two synthetic loopback
+origins. Explicit opt-in, binary digest, template integrity, network-only
+loopback namespace checks (before and again at launch), read-only runtime
+mounts, request admission caps, subprocess time/output bounds and verified
+positive/negative fixture inventory precede ordinary JSONL import. The
+single expected informational match remains unvalidated; no new evidence
+authority is granted. No shared-network fallback or operator-supplied
+target/template is enabled. Engine/version and template syntax were
+verified; real HTTP execution is still unverified because namespace
+creation was denied on the development host.
 
 ## Assessment lifecycle
 

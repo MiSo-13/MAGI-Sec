@@ -32,6 +32,7 @@ def _stop(process: subprocess.Popen[bytes]) -> None:
 def bounded_process(
     argv: list[str], *, stdin: bytes, env: dict[str, str], timeout: float,
     max_output: int = MAX_PROCESS_OUTPUT, cwd: Path | None = None,
+    merge_stderr: bool = False,
 ) -> ProcessResult:
     """Use argv, a bounded input file descriptor and streamed output caps.
 
@@ -46,16 +47,18 @@ def bounded_process(
             input_file.write(stdin)
             input_file.seek(0)
             process = subprocess.Popen(
-                argv, stdin=input_file, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                argv, stdin=input_file, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT if merge_stderr else subprocess.PIPE,
                 env=env, cwd=cwd, start_new_session=True, close_fds=True,
             )
             try:
-                assert process.stdout is not None and process.stderr is not None
+                assert process.stdout is not None
                 stdout = bytearray()
                 total = 0
                 with selectors.DefaultSelector() as selector:
                     selector.register(process.stdout, selectors.EVENT_READ, True)
-                    selector.register(process.stderr, selectors.EVENT_READ, False)
+                    if process.stderr is not None:
+                        selector.register(process.stderr, selectors.EVENT_READ, False)
                     while selector.get_map():
                         remaining = deadline - time.monotonic()
                         if remaining <= 0:
@@ -88,6 +91,7 @@ def bounded_process(
                     except ProcessLookupError:
                         pass
                 process.stdout.close()
-                process.stderr.close()
+                if process.stderr is not None:
+                    process.stderr.close()
     except OSError:
         return ProcessResult(None, error="launch_error")
