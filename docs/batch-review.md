@@ -134,3 +134,8 @@ Exit codes:
 Default tests use only synthetic client responses and local process fixtures,
 never hosted inference or live targets. Verify actual authorized Codex-only,
 Claude-only and mixed client runs before declaring production compatibility.
+
+For historical comparison without re-invoking clients, save the final JSON aggregate.
+Current outputs contain a seal over the final execution metadata; see the
+[retest comparison guide](assessment-retest.md). Legacy unsealed hosted reports
+cannot be retroactively authenticated.

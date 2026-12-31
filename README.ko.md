@@ -6,7 +6,7 @@
 
 MAGI-Sec은 하나의 AI 판단에 의존하지 않고 서로 다른 관점에서 취약점 후보를 탐색·검토하여, 독립적인 판단과 실제 검증 근거를 토대로 합의하는 오픈소스 프로젝트입니다.
 
-> **개발 상태:** 합의 코어, 공통 리뷰 스킬, 오프라인 결과 수집 CLI 및 실험적 독립 클라이언트 실행 어댑터 및 Nuclei·Semgrep·Trivy·Gitleaks·Checkov 오프라인 결과 수집(Trivy 설정 진단 포함)을 구현했습니다. [수동 리뷰 사용 방법](docs/manual-review.md) · [합의 엔진](docs/consensus.md). Trivy 후보의 OSV 권고 오프라인 대조와 다중 결과 통합 리뷰 워크스페이스 및 선택 후보의 실험적 자동 일괄 리뷰를 구현했습니다. 내장 합성 소스의 실제 Semgrep CE 실행 검증, Trivy SBOM 의존성 실행 검증과 제약된 Nuclei HTTP 합성 테스트 실행 기반을 구현했습니다. Nuclei의 실제 격리 HTTP 실행 검증은 아직 완료되지 않았습니다. 실제 호스티드 추론 검증, 공식 권고와 배포 환경의 교차 검증 및 제약된 능동 스캐너 실행은 이후 단계입니다. [자동 리뷰 가이드](docs/automated-review.md)
+> **개발 상태:** 합의 코어, 공통 리뷰 스킬, 오프라인 결과 수집 CLI 및 실험적 독립 클라이언트 실행 어댑터 및 Nuclei·Semgrep·Trivy·Gitleaks·Checkov 오프라인 결과 수집(Trivy 설정 진단 포함)을 구현했습니다. [수동 리뷰 사용 방법](docs/manual-review.md) · [합의 엔진](docs/consensus.md). Trivy 후보의 OSV 권고 오프라인 대조와 다중 결과 통합 리뷰 워크스페이스, 선택 후보의 실험적 자동 일괄 리뷰 및 재검증 보고서 비교를 구현했습니다. 내장 합성 소스의 실제 Semgrep CE 실행 검증, Trivy SBOM 의존성 실행 검증과 제약된 Nuclei HTTP 합성 테스트 실행 기반을 구현했습니다. Nuclei의 실제 격리 HTTP 실행 검증은 아직 완료되지 않았습니다. 실제 호스티드 추론 검증, 공식 권고와 배포 환경의 교차 검증 및 제약된 능동 스캐너 실행은 이후 단계입니다. [자동 리뷰 가이드](docs/automated-review.md)
 
 ## MAGI 합의 구조
 
@@ -142,6 +142,21 @@ magi-sec benchmark-evaluate --run-dir runs/spring-benchmark --format markdown
 
 기본 CI에 Java·Maven 설치나 신규 작업은 추가되지 않습니다. 운영 시스템,
 실제 AI 제공자 호환성 및 AI 탐지 정확도는 아직 검증하지 않았습니다.
+
+## 취약점 평가 이력 및 재검증 비교
+
+동일한 평가 ID·승인 스코프·소스 ID·HMAC 키를 유지하고, 새로운 라운드 ID로
+승인된 최신 스캔 결과를 평가합니다. `assessment-collect` 또는 `assessment-run`의
+JSON 보고서를 저장한 다음 이전 결과와 비교할 수 있습니다.
+
+```bash
+magi-sec assessment-compare --baseline runs/baseline.json \
+  --current runs/current.json --format markdown
+```
+
+신규 관찰·지속 관찰·재관찰되지 않은 후보·비교 불가를 구분하고, 독립 판정
+변화와 소스 실패/스코프/규칙 버전 변경을 표시합니다. 이전 탐지 결과가 사라졌다는
+이유만으로 해결 처리하지 않습니다. [전체 실행 예제 및 제한사항](docs/assessment-retest.md)
 
 ## 다양한 보안 도구의 기존 점검 결과 가져오기
 

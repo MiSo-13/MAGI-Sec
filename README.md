@@ -6,7 +6,7 @@
 
 MAGI-Sec aims to help developers and security teams identify, evaluate, and verify security findings by combining three independent perspectives. Instead of treating an AI-generated claim as a confirmed vulnerability, it combines independent judgments, verifiable evidence, and a reproducible consensus policy.
 
-> **Development status:** Deterministic consensus core, portable review skill, offline verdict collector, experimental isolated CLI adapters and offline Nuclei, Semgrep, Trivy, Gitleaks and Checkov detector importers implemented (including Trivy config). [Manual review quickstart](docs/manual-review.md) · [Consensus policy](docs/consensus.md). Offline OSV advisory comparison for Trivy candidates and a sealed multi-source assessment workspace with opt-in bounded hosted batch review are implemented. The fixed Semgrep CE and Trivy SBOM synthetic execution labs and constrained Nuclei HTTP fixture launcher are implemented; real isolated Nuclei execution remains unverified. Live hosted client verification, authoritative CVE applicability and constrained active scanner execution remain release gates. See [automated review](docs/automated-review.md) for the experimental Linux runner and [multi-detector evidence import](docs/scanner-import.md) for the offline detector workflow.
+> **Development status:** Deterministic consensus core, portable review skill, offline verdict collector, experimental isolated CLI adapters and offline Nuclei, Semgrep, Trivy, Gitleaks and Checkov detector importers implemented (including Trivy config). [Manual review quickstart](docs/manual-review.md) · [Consensus policy](docs/consensus.md). Offline OSV advisory comparison for Trivy candidates, a sealed multi-source assessment workspace with opt-in bounded hosted batch review and sealed retest comparison are implemented. The fixed Semgrep CE and Trivy SBOM synthetic execution labs and constrained Nuclei HTTP fixture launcher are implemented; real isolated Nuclei execution remains unverified. Live hosted client verification, authoritative CVE applicability and constrained active scanner execution remain release gates. See [automated review](docs/automated-review.md) for the experimental Linux runner and [multi-detector evidence import](docs/scanner-import.md) for the offline detector workflow.
 
 ## The MAGI approach
 
@@ -105,6 +105,22 @@ uses real Spring Boot configuration, MVC and Spring Security JWT handling on
 12 fixed in-process policy fixtures. It requires a trusted Java installation
 and separately prepared, hash-locked libraries. No server or user application
 is started. Actual AI accuracy and production coverage remain unverified.
+
+## Compare assessment rounds
+
+Save each JSON result from `assessment-collect` or authorized `assessment-run`.
+Use a stable assessment ID, unchanged approved scope/source IDs and the same
+private HMAC key; use a new round ID with fresh authorized scanner results.
+
+```bash
+magi-sec assessment-compare --baseline runs/baseline.json \
+  --current runs/current.json --format markdown
+```
+
+The comparison identifies newly observed, persistent and non-reobserved
+candidates, flags incompatible or incomplete inputs, and preserves changes
+in independent-review outcomes. A disappeared match is not a verified fix.
+See the [retest guide and complete example](docs/assessment-retest.md).
 
 ## Import existing security scanner results
 

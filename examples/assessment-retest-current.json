@@ -1,0 +1,17 @@
+{
+  "schema_version": "magi-assessment-plan/1",
+  "assessment_id": "synthetic-retest",
+  "round_id": "round-02",
+  "max_candidates": 16,
+  "sources": [
+    {
+      "source_id": "code",
+      "tool": "semgrep",
+      "input": "assessment-retest/current.json",
+      "scope": "scanner-import/semgrep-scope.json",
+      "engine_version": "1.100.0",
+      "rules_version": "synthetic-rules",
+      "observed_at": "2026-12-31T00:00:00Z"
+    }
+  ]
+}
