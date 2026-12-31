@@ -29,6 +29,9 @@ authenticity or consent. Aggregate output retains votes, minority directions,
 per-source and participant failures, and unvalidated evidence references; raw
 participant prose stays local. The existing policy is unchanged. This workspace
 introduces no execution authority, provider transfer or verified isolation.
+The single-report CLI shortcut constructs canonical plan bytes in memory
+and uses the identical bounded parser, import and seal implementation;
+it does not infer a scope, create scan authorization or execute a detector.
 The optional [hosted batch adapter](batch-review.md) first verifies the entire
 prepared inventory, requires explicit selection and transfer consent, then
 runs the existing tool-disabled client sessions under a shared deadline and

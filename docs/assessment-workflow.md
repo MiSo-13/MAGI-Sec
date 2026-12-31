@@ -58,6 +58,36 @@ a negative finding. A single failed or warning source yields exit 3 and
 remains explicitly recorded. Use the appropriate single-detector command
 with the same authorized files to troubleshoot source errors locally.
 
+### Prepare a single report without a plan file
+
+For an existing authorized report, supply the same source metadata directly.
+This example uses the included synthetic Semgrep files and the sample key
+and private parent directory setup above. Use a fresh output directory:
+
+```bash
+magi-sec assessment-prepare --tool semgrep \
+  --assessment-id synthetic-code-review --round-id round-1 \
+  --input examples/scanner-import/semgrep.json \
+  --scope examples/scanner-import/semgrep-scope.json \
+  --engine-version 1.100.0 --rules-version synthetic-rules \
+  --observed-at 2026-01-01T00:00:00Z \
+  --output-dir runs/synthetic-code-review
+```
+
+The source ID defaults to the selected tool name; use `--source-id` to
+choose a stable explicit ID. Set `--max-candidates` to override the same
+default of 256. Relative paths refer to the current directory, unlike
+relative paths in a plan file. Detector-specific flags follow the table
+below (`--observed-at`, `--gitleaks-mode`, `--source-root`). The command
+constructs canonical plan JSON in memory, verifies it using the same
+parser and seals its bytes without saving a separate plan. It imports
+existing reports only; no scope is inferred or authorization issued.
+Use the same source ID and scope for later retests. All six detector
+types are supported; multi-source and optional OSV advisory enrichment
+still require `--plan`. Do not mix direct source options with `--plan`.
+See the [project review quickstart (Korean)](project-quickstart.ko.md)
+for a practical workflow using already obtained authorized reports.
+
 ### Plan format
 
 The [example plan](../examples/assessment-plan.json) includes every adapter.

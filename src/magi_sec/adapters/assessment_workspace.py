@@ -195,8 +195,14 @@ def _candidate_id(value: object) -> str:
 
 def prepare_assessment(plan_path: Path, destination: Path, key: bytes) -> dict:
     """Import authorized local sources and create a new sealed review bundle."""
-    plan_raw = read_document(plan_path)
-    plan, sources = _parse_plan(plan_raw, plan_path.parent)
+    return prepare_assessment_document(read_document(plan_path), plan_path.parent, destination, key)
+
+
+def prepare_assessment_document(plan_raw: bytes, input_base: Path, destination: Path, key: bytes) -> dict:
+    """Prepare from explicit plan bytes, resolving relative inputs from input_base."""
+    if len(plan_raw) > MAX_INPUT_BYTES:
+        raise ReviewInputError("input exceeds size limit")
+    plan, sources = _parse_plan(plan_raw, input_base)
     plan_digest = _keyed(key, b"assessment-plan/1", plan_raw)
     # Do not overwrite or follow an existing destination, even if empty.
     if os.path.lexists(destination):
