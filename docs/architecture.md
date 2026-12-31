@@ -29,6 +29,12 @@ authenticity or consent. Aggregate output retains votes, minority directions,
 per-source and participant failures, and unvalidated evidence references; raw
 participant prose stays local. The existing policy is unchanged. This workspace
 introduces no execution authority, provider transfer or verified isolation.
+The optional [hosted batch adapter](batch-review.md) first verifies the entire
+prepared inventory, requires explicit selection and transfer consent, then
+runs the existing tool-disabled client sessions under a shared deadline and
+static session budget. It uses the same consensus/report builder without
+mixing manual votes or persisting raw model responses. No active testing
+authority or provider independence is conferred.
 
 ## Assessment lifecycle
 

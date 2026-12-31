@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 import re
@@ -71,6 +71,7 @@ class SessionSummary:
     client_version: str | None
     state: AssessmentState
     diagnostic: str | None
+    dispatched: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +84,7 @@ def run_independent_review(
     request: ReviewRequest,
     configs: Mapping[ParticipantRole, ParticipantConfig],
     adapters: Mapping[Client, ParticipantAdapter],
+    *, stop: Callable[[], SessionResult | None] | None = None,
 ) -> ExecutionReport:
     """Invoke exactly one session per configured role; never share verdicts.
 
@@ -105,12 +107,17 @@ def run_independent_review(
         config = configs[role]
         run_id = f"{role.value}-{uuid4().hex}"
         adapter = adapters.get(config.client)
+        dispatched = False
+        stopped = stop() if stop is not None and not cancelled else None
         if cancelled:
             result = SessionResult(AssessmentState.CANCELLED, diagnostic="cancelled_before_launch")
+        elif stopped is not None:
+            result = stopped
         elif adapter is None:
             result = SessionResult(AssessmentState.UNAVAILABLE, diagnostic="client_unavailable")
         else:
             try:
+                dispatched = True
                 result = adapter.run(request, role, run_id, config)
                 if not isinstance(result, SessionResult):
                     raise ValueError("invalid adapter result")
@@ -121,6 +128,8 @@ def run_independent_review(
                 # No raw adapter exception in a potentially public report.
                 result = SessionResult(AssessmentState.FAILED, diagnostic="adapter_failure")
         state, diagnostic = result.state, result.diagnostic
+        if state is AssessmentState.CANCELLED:
+            cancelled = True
         if state is AssessmentState.COMPLETED:
             try:
                 assert result.verdict is not None
@@ -141,7 +150,7 @@ def run_independent_review(
                 provider=config.client.value,
             ))
         summaries.append(SessionSummary(
-            role, run_id, config.client, config.model, result.client_version, state, diagnostic,
+            role, run_id, config.client, config.model, result.client_version, state, diagnostic, dispatched,
         ))
 
     decision = evaluate_consensus(
