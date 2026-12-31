@@ -16,9 +16,9 @@ REPORT_SCHEMA = "magi-detector-report/1"
 @dataclass(frozen=True, slots=True)
 class SourceLocation:
     start_line: int
-    start_column: int
+    start_column: int | None
     end_line: int
-    end_column: int
+    end_column: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +49,7 @@ class DetectorCandidate:
     matcher_name: str | None = None
     status: str = "UNVERIFIED"
     evidence_validation: str = "UNVALIDATED"
+    config_framework: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,12 +89,18 @@ class DetectorReport:
     provenance_verified: bool = False
     coverage: str = "NOT_ATTESTED"
     source_hmac_sha256: str | None = None
+    source_root_hmac_sha256: str | None = None
 
 
 def render_detector_report(report: DetectorReport) -> str:
     data = asdict(report)
     if report.source_hmac_sha256 is None:
         del data["source_hmac_sha256"]  # preserve existing detector report shape
+    if report.source_root_hmac_sha256 is None:
+        del data["source_root_hmac_sha256"]
+    for candidate in data["candidates"]:
+        if candidate["config_framework"] is None:
+            del candidate["config_framework"]  # preserve existing detector shape
     return json.dumps(data, ensure_ascii=True, indent=2) + "\n"
 
 
@@ -113,6 +120,10 @@ def _request(report: DetectorReport, candidate: DetectorCandidate, round_id: str
     extra = []
     if report.detector == "gitleaks":
         extra.append(f"Report mode={report.source_format_version}; credential validity not tested.")
+    if candidate.config_framework:
+        extra.append(f"Reported framework={candidate.config_framework}; configuration exposure not validated.")
+        if report.source_root_hmac_sha256:
+            extra.append(f"Declared source-root HMAC={report.source_root_hmac_sha256}.")
     if candidate.package:
         package = candidate.package
         extra.append(f"Package={package.name}; installed={package.installed_version}; ecosystem={package.ecosystem}.")
@@ -162,7 +173,7 @@ def export_detector_requests(report: DetectorReport, directory: Path, round_id: 
     safe_label(round_id)
     directory.mkdir(mode=0o700, parents=False, exist_ok=False)
     for candidate in report.candidates:
-        if not re.fullmatch(r"(?:nuclei|semgrep|trivy|gitleaks)-[0-9a-f]{64}", candidate.candidate_id):
+        if not re.fullmatch(r"(?:nuclei|semgrep|trivy|gitleaks|trivy-config|checkov)-[0-9a-f]{64}", candidate.candidate_id):
             raise DetectorInputError("invalid generated candidate identity")
         with (directory / f"{candidate.candidate_id}.json").open("x", encoding="utf-8") as stream:
             stream.write(_request(report, candidate, round_id))

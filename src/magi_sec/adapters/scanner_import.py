@@ -204,7 +204,7 @@ class _Inventory:
             source_sha256 = hashlib.sha256(raw).hexdigest()
         else:
             # Avoid a public hash of a report that may contain guessable credentials.
-            digest = hmac.new(source_hmac_key, b"gitleaks-report/1\0", hashlib.sha256)
+            digest = hmac.new(source_hmac_key, f"{detector}-report/1\0".encode("ascii"), hashlib.sha256)
             digest.update(scope.scope_id.encode("ascii") + b"\0")
             digest.update(raw)
             source_hmac_sha256 = digest.hexdigest()
