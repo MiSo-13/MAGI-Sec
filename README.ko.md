@@ -6,7 +6,7 @@
 
 MAGI-Sec은 하나의 AI 판단에 의존하지 않고 서로 다른 관점에서 취약점 후보를 탐색·검토하여, 독립적인 판단과 실제 검증 근거를 토대로 합의하는 오픈소스 프로젝트입니다.
 
-> **개발 상태:** 합의 코어, 공통 리뷰 스킬, 오프라인 결과 수집 CLI 및 실험적 독립 클라이언트 실행 어댑터 및 Nuclei·Semgrep·Trivy 오프라인 결과 수집을 구현했습니다. [수동 리뷰 사용 방법](docs/manual-review.md) · [합의 엔진](docs/consensus.md). 실제 호스티드 추론 검증, CVE 영향 여부 검증 및 Nuclei 직접 실행은 이후 단계입니다. [자동 리뷰 가이드](docs/automated-review.md)
+> **개발 상태:** 합의 코어, 공통 리뷰 스킬, 오프라인 결과 수집 CLI 및 실험적 독립 클라이언트 실행 어댑터 및 Nuclei·Semgrep·Trivy 오프라인 결과 수집을 구현했습니다. [수동 리뷰 사용 방법](docs/manual-review.md) · [합의 엔진](docs/consensus.md). Trivy 후보의 OSV 권고 오프라인 대조를 구현했습니다. 실제 호스티드 추론 검증, 공식 권고와 배포 환경의 교차 검증 및 스캐너 직접 실행은 이후 단계입니다. [자동 리뷰 가이드](docs/automated-review.md)
 
 ## MAGI 합의 구조
 
@@ -88,6 +88,10 @@ magi-sec run --request examples/manual-review/request.json --client codex --allo
 
 스캐너 직접 실행이나 외부 AI 호출은 발생하지 않으며 실제 취약점 판정과는 구분합니다.
 [다중 도구 가져오기 사용 방법](docs/scanner-import.md) · [기존 Nuclei 가져오기](docs/nuclei-import.md)
+
+## 공개 보안 권고와 의존성 버전 대조
+
+`magi-sec advisory-check`로 Trivy 의존성 후보와 로컬 OSV 권고 JSON을 비교할 수 있습니다. Python(PyPI)은 PEP 440 버전 범위를, Java(Maven)는 명시된 정확한 버전 목록의 일치 여부를 비교합니다. 일치·불일치·판단 불가·미검증을 구분하며 취약점을 자동 확정하지 않습니다. 외부 API 호출 없이 MAGI 리뷰 근거를 생성할 수 있습니다. [사용 방법 및 제한사항](docs/advisory-check.md)
 
 ## 참여 및 라이선스
 

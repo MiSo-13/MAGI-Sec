@@ -6,7 +6,7 @@
 
 MAGI-Sec aims to help developers and security teams identify, evaluate, and verify security findings by combining three independent perspectives. Instead of treating an AI-generated claim as a confirmed vulnerability, it combines independent judgments, verifiable evidence, and a reproducible consensus policy.
 
-> **Development status:** Deterministic consensus core, portable review skill, offline verdict collector, experimental isolated CLI adapters and offline Nuclei, Semgrep and Trivy detector importers implemented. [Manual review quickstart](docs/manual-review.md) · [Consensus policy](docs/consensus.md). Live hosted client verification, CVE applicability and live scanner execution remain release gates. See [automated review](docs/automated-review.md) for the experimental Linux runner and [multi-detector evidence import](docs/scanner-import.md) for the offline detector workflow.
+> **Development status:** Deterministic consensus core, portable review skill, offline verdict collector, experimental isolated CLI adapters and offline Nuclei, Semgrep and Trivy detector importers implemented. [Manual review quickstart](docs/manual-review.md) · [Consensus policy](docs/consensus.md). Offline OSV advisory comparison for Trivy candidates is implemented. Live hosted client verification, authoritative CVE applicability and live scanner execution remain release gates. See [automated review](docs/automated-review.md) for the experimental Linux runner and [multi-detector evidence import](docs/scanner-import.md) for the offline detector workflow.
 
 ## The MAGI approach
 
@@ -85,6 +85,10 @@ The original [Nuclei import](docs/nuclei-import.md) remains compatible.
 ## Responsible use
 
 Use MAGI-Sec only on systems you own or have explicit permission to assess. AI judgments are not a substitute for verified evidence or qualified review; a finding not detected is not a guarantee of security. See [SECURITY.md](SECURITY.md) for reporting and assessment boundaries.
+
+## Offline advisory comparison
+
+Compare existing Trivy dependency findings with supplied OSV records using `magi-sec advisory-check`. PyPI version ranges and exact Maven version-list matches are supported; all results remain unvalidated observations. No external calls are made. [Quickstart and limitations](docs/advisory-check.md).
 
 ## Contributing and license
 
