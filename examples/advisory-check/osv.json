@@ -1,0 +1,50 @@
+{
+  "vulns": [
+    {
+      "id": "SYNTHETIC-OSV-001",
+      "aliases": [
+        "SYNTHETIC-ADVISORY-001"
+      ],
+      "modified": "2026-01-01T00:00:00Z",
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "Maven",
+            "name": "example.synthetic:sample-library"
+          },
+          "versions": [
+            "1.0.0"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SYNTHETIC-OSV-002",
+      "aliases": [
+        "SYNTHETIC-ADVISORY-002"
+      ],
+      "modified": "2026-01-01T00:00:00Z",
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "PyPI",
+            "name": "sample-python"
+          },
+          "ranges": [
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                {
+                  "introduced": "1.0.0"
+                },
+                {
+                  "fixed": "2.1.0"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

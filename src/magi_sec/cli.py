@@ -12,6 +12,9 @@ import stat
 import sys
 
 from magi_sec.adapters.local_cli import LocalCLIAdapter
+from magi_sec.adapters.osv_advisory import (
+    MAX_ADVISORY_BYTES, compare_advisories, render_advisory_request,
+)
 from magi_sec.adapters.artifact_scope import parse_artifact_scope
 from magi_sec.adapters.scanner_import import MAX_JSON_BYTES, import_semgrep, import_trivy, normalize_nuclei
 from magi_sec.application.detector_identity import DetectorInputError
@@ -237,6 +240,43 @@ def _scan_import(args: argparse.Namespace) -> int:
     return 0
 
 
+def _advisory_check(args: argparse.Namespace) -> int:
+    if (args.review_candidate is not None) != (args.round_id is not None):
+        print("magi-sec: review export requires a candidate and round ID", file=sys.stderr)
+        return 2
+    try:
+        key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
+        scope = parse_artifact_scope(read_document(args.scope), "artifact")
+        with open_regular_document(args.input) as stream:
+            report = import_trivy(
+                stream.read(MAX_JSON_BYTES + 1), scope, key,
+                engine_version=args.engine_version, rules_version=args.rules_version,
+                observed_at=args.observed_at,
+            )
+        with open_regular_document(args.advisories) as stream:
+            raw = stream.read(MAX_ADVISORY_BYTES + 1)
+        comparison = compare_advisories(
+            report, raw, retrieved_at=args.retrieved_at, evaluated_at=args.evaluated_at,
+            max_age_days=args.max_age_days,
+        )
+        output = (
+            render_advisory_request(report, comparison, args.review_candidate, args.round_id, key)
+            if args.review_candidate is not None
+            else json.dumps(comparison, ensure_ascii=True, indent=2) + "\n"
+        )
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError):
+        print("magi-sec: advisory input unreadable or invalid", file=sys.stderr)
+        return 2
+    sys.stdout.write(output)
+    if report.has_warnings or comparison["snapshot_stale"] or comparison["response_partial"]:
+        print("magi-sec: incomplete or stale input; inspect advisory report", file=sys.stderr)
+        return 3
+    return 0
+
+
 def _timeout(value: str) -> int:
     try:
         result = int(value)
@@ -303,6 +343,20 @@ def main(argv: list[str] | None = None) -> int:
     scan_exports.add_argument("--requests-dir", type=Path, help="Export all review requests to a new directory.")
     scan.add_argument("--round-id", help="Required for review request export.")
     scan.set_defaults(handler=_scan_import)
+
+    advisory = subparsers.add_parser("advisory-check", help="Compare Trivy candidates with local OSV records.")
+    advisory.add_argument("--input", required=True, type=Path, help="Original Trivy vulnerability JSON.")
+    advisory.add_argument("--scope", required=True, type=Path)
+    advisory.add_argument("--advisories", required=True, type=Path, help="Local OSV JSON record or query response.")
+    advisory.add_argument("--engine-version", required=True)
+    advisory.add_argument("--rules-version", required=True)
+    advisory.add_argument("--observed-at", required=True)
+    advisory.add_argument("--retrieved-at", required=True)
+    advisory.add_argument("--evaluated-at", required=True)
+    advisory.add_argument("--max-age-days", type=int, default=7)
+    advisory.add_argument("--review-candidate")
+    advisory.add_argument("--round-id")
+    advisory.set_defaults(handler=_advisory_check)
 
     args = parser.parse_args(argv)
     return args.handler(args)
