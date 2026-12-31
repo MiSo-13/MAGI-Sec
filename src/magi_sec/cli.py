@@ -30,6 +30,7 @@ from magi_sec.adapters.osv_advisory import (
     MAX_ADVISORY_BYTES, compare_advisories, render_advisory_request,
 )
 from magi_sec.adapters.artifact_scope import parse_artifact_scope
+from magi_sec.adapters.source_review_import import MAX_DISCOVERY_BYTES, import_source_review
 from magi_sec.adapters.semgrep_lab import run_semgrep_lab
 from magi_sec.adapters.nuclei_lab import run_nuclei_lab
 from magi_sec.adapters.trivy_lab import run_trivy_lab
@@ -54,7 +55,7 @@ from magi_sec.application.review import (
     parse_request,
 )
 from magi_sec.domain.models import AssessmentState, ParticipantRole
-from magi_sec.skill_install import SkillInstallError, install_skill
+from magi_sec.skill_install import SKILL_NAME, SKILLS, SkillInstallError, install_skill
 
 
 
@@ -90,7 +91,7 @@ def _review(args: argparse.Namespace) -> int:
 
 def _install(args: argparse.Namespace) -> int:
     try:
-        results = install_skill(args.checkout, args.project, args.client)
+        results = install_skill(args.checkout, args.project, args.client, args.skill)
     except (SkillInstallError, OSError):
         print(
             "magi-sec: skill installation failed (missing source, conflict, or "
@@ -198,7 +199,7 @@ def _scan_import(args: argparse.Namespace) -> int:
         print("magi-sec: review export requires a round ID", file=sys.stderr)
         return 2
     if (args.tool != "nuclei") != (args.observed_at is not None):
-        print("magi-sec: --observed-at is required for Semgrep/Trivy/Gitleaks/IaC and not used for Nuclei",
+        print("magi-sec: --observed-at is required except for Nuclei",
               file=sys.stderr)
         return 2
     if (args.tool == "gitleaks") != (args.gitleaks_mode is not None):
@@ -211,7 +212,7 @@ def _scan_import(args: argparse.Namespace) -> int:
         key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
         scope_bytes = read_document(args.scope)
         with open_regular_document(args.input) as source:
-            limit = MAX_FILE_BYTES if args.tool == "nuclei" else MAX_JSON_BYTES
+            limit = {"nuclei": MAX_FILE_BYTES, "source-review": MAX_DISCOVERY_BYTES}.get(args.tool, MAX_JSON_BYTES)
             if os.fstat(source.fileno()).st_size > limit:
                 raise DetectorInputError("scanner input size limit exceeded")
             if args.tool == "nuclei":
@@ -227,7 +228,9 @@ def _scan_import(args: argparse.Namespace) -> int:
                     "engine_version": args.engine_version, "rules_version": args.rules_version,
                     "observed_at": args.observed_at,
                 }
-                if args.tool == "gitleaks":
+                if args.tool == "source-review":
+                    report = import_source_review(raw, scope, key, **options)
+                elif args.tool == "gitleaks":
                     report = import_gitleaks(raw, scope, key, scan_mode=args.gitleaks_mode, **options)
                 elif args.tool in ("trivy-config", "checkov"):
                     importer = import_trivy_config if args.tool == "trivy-config" else import_checkov
@@ -527,10 +530,11 @@ def main(argv: list[str] | None = None) -> int:
     review.add_argument("--verifier", type=Path)
     review.add_argument("--auditor", type=Path)
     review.set_defaults(handler=_review)
-    install = subparsers.add_parser("install-skill", help="Install the shared review skill from a trusted checkout.")
+    install = subparsers.add_parser("install-skill", help="Install a shared MAGI skill from a trusted checkout.")
     install.add_argument("--checkout", required=True, type=Path)
     install.add_argument("--project", required=True, type=Path)
     install.add_argument("--client", required=True, choices=("codex", "claude", "both"))
+    install.add_argument("--skill", choices=tuple(SKILLS), default=SKILL_NAME)
     install.set_defaults(handler=_install)
     run = subparsers.add_parser("run", help="Run three isolated hosted client sessions.")
     run.add_argument("--request", required=True, type=Path)
@@ -580,12 +584,12 @@ def main(argv: list[str] | None = None) -> int:
     nuclei.set_defaults(handler=_nuclei_import)
 
     scan = subparsers.add_parser("scan-import", help="Normalize authorized detector results offline.")
-    scan.add_argument("--tool", choices=("nuclei", "semgrep", "trivy", "gitleaks", "trivy-config", "checkov"), required=True)
+    scan.add_argument("--tool", choices=TOOLS, required=True)
     scan.add_argument("--input", required=True, type=Path)
     scan.add_argument("--scope", required=True, type=Path)
     scan.add_argument("--engine-version", required=True, help="Operator-declared scanner version.")
     scan.add_argument("--rules-version", required=True, help="Declared rule, template or vulnerability DB revision.")
-    scan.add_argument("--observed-at", help="Operator-declared scan timestamp with timezone (Semgrep/Trivy/Gitleaks/IaC).")
+    scan.add_argument("--observed-at", help="Operator-declared observation timestamp with timezone (except Nuclei).")
     scan.add_argument("--gitleaks-mode", choices=("dir", "git"), help="Required only for Gitleaks JSON.")
     scan.add_argument("--source-root", help="Original approved absolute POSIX scan root (Trivy config/Checkov only).")
     scan_exports = scan.add_mutually_exclusive_group()

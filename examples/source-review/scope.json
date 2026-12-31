@@ -1,0 +1,9 @@
+{
+  "schema_version": "magi-artifact-scope/1",
+  "scope_id": "synthetic-code",
+  "authorization_ref": "SYNTHETIC-REVIEW",
+  "kind": "source",
+  "assets": [
+    {"asset_id": "backend-source", "path_prefix": "src"}
+  ]
+}

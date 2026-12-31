@@ -75,7 +75,15 @@ These steps install the library and CLI and run regression tests. Try the [manua
 
 ## Integrated security assessment
 
-Start with one existing authorized detector report using `assessment-prepare --tool …`, without writing plan JSON. The same sealed workflow supports all six detector types. See the [single-report example](docs/assessment-workflow.md#prepare-a-single-report-without-a-plan-file) and [project quickstart (Korean)](docs/project-quickstart.ko.md).
+For a read-only AI discovery pass in an authorized project, install the separate
+`magi-discover` skill with `install-skill --skill magi-discover`, then import its
+strict candidate JSON with `assessment-prepare --tool source-review`. Proposals
+are unvalidated observations, never participant votes. Each candidate is
+reviewed in three separate sessions using the existing review skill. The
+discovery skill does not launch clients, enforce a sandbox or verify source
+locations. See the [source discovery guide (Korean)](docs/source-discovery.ko.md).
+
+Start with one existing authorized detector report using `assessment-prepare --tool …`, without writing plan JSON. The same sealed workflow supports all six scanner types and AI-proposed source candidates. See the [single-report example](docs/assessment-workflow.md#prepare-a-single-report-without-a-plan-file) and [project quickstart (Korean)](docs/project-quickstart.ko.md).
 
 Prepare multiple authorized scanner files and optional OSV comparisons in a single assessment plan. Generate per-candidate requests, collect independent local verdict files, and produce consolidated JSON or Markdown reports. Preparation and manual collection are offline. Optionally use `assessment-run` to preview and run selected candidates through the experimental isolated Codex/Claude adapters, with explicit transfer consent, session/time budgets and a consolidated report. See the [offline workflow](docs/assessment-workflow.md) and [hosted batch guide](docs/batch-review.md). Actual hosted compatibility is not yet verified.
 

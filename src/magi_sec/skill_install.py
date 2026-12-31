@@ -6,6 +6,9 @@ from pathlib import Path
 
 SKILL_NAME = "magi-review"
 SKILL_FILES = (Path("SKILL.md"), Path("references/verdict.md"))
+DISCOVERY_SKILL = "magi-discover"
+DISCOVERY_FILES = (Path("SKILL.md"), Path("references/candidates.md"))
+SKILLS = {SKILL_NAME: SKILL_FILES, DISCOVERY_SKILL: DISCOVERY_FILES}
 CLIENT_DIRS = {"codex": ".agents", "claude": ".claude"}
 
 
@@ -23,7 +26,7 @@ def _plain_file(path: Path) -> bool:
 
 
 def install_skill(
-    checkout: Path, project: Path, client: str
+    checkout: Path, project: Path, client: str, skill_name: str = SKILL_NAME
 ) -> tuple[tuple[Path, str], ...]:
     """Install all known files, or refuse a conflicting existing installation.
 
@@ -32,15 +35,18 @@ def install_skill(
     """
     if client not in (*CLIENT_DIRS, "both"):
         raise SkillInstallError("unknown client")
+    if skill_name not in SKILLS:
+        raise SkillInstallError("unknown skill")
+    skill_files = SKILLS[skill_name]
     checkout = checkout.resolve(strict=True)
     project = project.resolve(strict=True)
     if not checkout.is_dir() or not project.is_dir():
         raise SkillInstallError("checkout and project must be existing directories")
-    source = checkout / "skills" / SKILL_NAME
+    source = checkout / "skills" / skill_name
     for parent in (checkout / "skills", source, source / "references"):
         _plain_directory(parent)
     files: dict[Path, bytes] = {}
-    for relative in SKILL_FILES:
+    for relative in skill_files:
         path = source / relative
         if not _plain_file(path):
             raise SkillInstallError("canonical skill file missing or not regular")
@@ -52,11 +58,11 @@ def install_skill(
 
     clients = tuple(CLIENT_DIRS) if client == "both" else (client,)
     plan: list[tuple[Path, str]] = []
-    expected = {Path("references"), *SKILL_FILES}
+    expected = {Path("references"), *skill_files}
     # Preflight both destinations before creating anything.
     for name in clients:
         base = project / CLIENT_DIRS[name]
-        destination = base / "skills" / SKILL_NAME
+        destination = base / "skills" / skill_name
         for parent in (base, base / "skills", destination):
             _plain_directory(parent)
         if destination.exists():

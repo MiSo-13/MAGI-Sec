@@ -41,6 +41,9 @@ Claude Code만 사용하면 `--client claude`, 둘 다 설치하려면
 | Trivy | 취약점 JSON | 승인된 아티팩트 |
 | Gitleaks | JSON | 승인된 소스 경로, dir 또는 git 모드 |
 | Trivy config / Checkov | JSON | 승인된 소스 경로와 원래 스캔 루트 |
+| AI source-review | MAGI 후보 JSON | 승인된 소스 경로 (직접 탐색 스킬) |
+
+스캐너 결과가 없어도 [AI 소스 탐색 가이드](source-discovery.ko.md)를 통해 후보를 제안하고 같은 평가 흐름에 연결할 수 있습니다.
 
 예를 들어 기존 Semgrep JSON과 승인된 소스 범위 JSON을 준비합니다.
 [범위 예제](../examples/scanner-import/semgrep-scope.json)와

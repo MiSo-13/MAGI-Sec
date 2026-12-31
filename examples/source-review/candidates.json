@@ -1,0 +1,13 @@
+{
+  "schema_version": "magi-source-candidates/1",
+  "state": "COMPLETED",
+  "candidates": [
+    {
+      "path": "src/example.py",
+      "start_line": 10,
+      "end_line": 11,
+      "cwe_id": "CWE-862",
+      "severity": "medium"
+    }
+  ]
+}

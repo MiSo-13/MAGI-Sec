@@ -18,6 +18,21 @@ The canonical Agent Skills package is consumed by both Codex and Claude Code usi
 
 Nuclei is one optional evidence adapter, not the sole detector. Semgrep (SAST), Trivy (SCA), Gitleaks (secret discovery) and Trivy config/Checkov (IaC) use the same provider-neutral `magi-detector-report/1` contract and generate the same review request format. Detector identity, native severity, provenance and scope remain separate; unrelated findings are not merged based on CVE or CWE alone. Offline, scope-checked pseudonymized JSONL ingestion and review-request export are implemented; offline OSV version comparison for existing Trivy candidates is implemented (see [advisory check](advisory-check.md)); authoritative provenance, deployment applicability and a constrained live runner remain future work. The comparison adds only unvalidated observations, not votes. [Gitleaks](gitleaks-import.md) ingests metadata only, uses a keyed source digest in place of a raw report SHA-256 and pseudonymizes unknown rules, paths and commits. It does not validate or use credentials. [IaC adapters](iac-import.md) use a source scope with explicitly declared original root, preserve failing checks separately from pass/skip/error counts, and pseudonymize resource and source identities. They do not attest actual deployment state. Nuclei match data is tagged with provenance and is not an extra MAGI vote. Correlation with code and deployment evidence, required verification coverage, and contradictions remain inputs to consensus. Unknown weaknesses are candidates, not automatically known CVEs. See [R2](requirements.md#r2--nuclei-and-recent-vulnerability-verification) for boundaries and release criteria.
 
+## AI source-review proposals
+
+The optional canonical `magi-discover` skill is deliberately separate from
+`magi-review`. In an explicitly authorized, separately controlled client
+session, it proposes bounded structured path/line/CWE/severity metadata.
+The `source-review` adapter imports `magi-source-candidates/1` using the
+existing source scope and normalized detector contract; report and location
+identities are keyed, and raw source paths and model prose are not forwarded.
+It does not read the claimed file, verify line positions, launch a client or
+establish coverage. Partial/failed discovery and invalid/out-of-scope rows
+remain warnings. Discovery proposals are never participant votes or validated
+evidence. Manual reviewers receive separately approved source context in
+three fresh sessions. The hosted metadata-only reviewer is not a substitute
+for that context. See the [source discovery guide](source-discovery.ko.md).
+
 ## Integrated offline assessment workspace
 
 [Assessment prepare and collect](assessment-workflow.md) joins explicit local
