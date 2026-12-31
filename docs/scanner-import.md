@@ -14,9 +14,10 @@ scanners, fetching rules/databases, opening assessed files, or calling model API
 | Gitleaks | SECRETS | Metadata from authorized directory and Git-history JSON results |
 | Trivy config / Checkov | IAC | Authorized source configuration JSON results for supported frameworks |
 
-Semgrep Code, Trivy vulnerability, Gitleaks and IaC JSON formats are represented by local synthetic
-fixtures; the actual tool executables and real outputs have not yet been validated
-in this environment. Neither a tool match, a dependency version, a reported fix,
+The optional [Semgrep CE execution lab](semgrep-lab.md) validates actual
+Semgrep 1.190.0 output against a fixed synthetic Python/Java corpus. Trivy
+vulnerability, Gitleaks, IaC and Nuclei scanner executable acceptance gates
+remain open. Neither a tool match, a dependency version, a reported fix,
 nor matching detector opinions establishes confirmed exposure. Real scanner
 integration, on-host source review and authoritative advisory applicability remain
 release gates.
@@ -173,7 +174,10 @@ They always have `provenance_verified: false`, `coverage: NOT_ATTESTED` and
   change the identity; cross-revision correlation is not implemented. Explicitly
   ignored findings, non-security categories, and Secrets-specific validation
   states are excluded and counted. Reported scan errors and skipped rules/paths
-  are warnings. Semgrep results without a category are accepted as unvalidated
+  are warnings. Modern CE Code JSON with `validation_state: NO_VALIDATOR`
+  is accepted only with `engine_kind: OSS` and explicit `security` category;
+  other validation states remain excluded. No state grants evidence validation.
+  Semgrep results without a category and without validation state are accepted as unvalidated
   rule matches; supply an approved security ruleset.
 - Gitleaks discards raw secrets, match text, scanner prose, personal metadata and raw rule IDs outside a small fixed public allowlist. It publishes a source HMAC instead of plain source SHA-256, and uses scoped HMAC location identities for current-file and Git-history results. See [privacy semantics](gitleaks-import.md#privacy-and-review).
 - Trivy config and Checkov retain supported framework and failed-rule metadata, keyed report/root/resource identities, and separate reported pass/fail/skip/error counts; raw configuration is not forwarded. See [IaC semantics](iac-import.md).
@@ -228,7 +232,7 @@ The tool-neutral contract is the integration boundary. Upcoming detector familie
 should be optional and added where they complement the existing ones:
 SBOM and
 advisory applicability (CycloneDX/SPDX, OSV/vendor advisories), and controlled
-web/API verification. First validate real Semgrep, Trivy, Gitleaks, Checkov and Nuclei output against
+web/API verification. Expand real Semgrep coverage and validate Trivy, Gitleaks, Checkov and Nuclei output against
 safe positive and negative fixtures and ensure repeatability; no claim of real
 compatibility from synthetic format tests alone.
 

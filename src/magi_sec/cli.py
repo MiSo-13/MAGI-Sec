@@ -28,6 +28,7 @@ from magi_sec.adapters.osv_advisory import (
     MAX_ADVISORY_BYTES, compare_advisories, render_advisory_request,
 )
 from magi_sec.adapters.artifact_scope import parse_artifact_scope
+from magi_sec.adapters.semgrep_lab import run_semgrep_lab
 from magi_sec.adapters.scanner_import import (
     MAX_JSON_BYTES, import_gitleaks, import_semgrep, import_trivy, normalize_nuclei,
 )
@@ -357,6 +358,22 @@ def _assessment_run(args: argparse.Namespace) -> int:
     return 3 if report["has_warnings"] or report["execution"]["stop_reason"] != "NONE" else 0
 
 
+def _scanner_lab(args: argparse.Namespace) -> int:
+    try:
+        key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
+        report = run_semgrep_lab(args.output_dir, key, args.round_id, executable=args.semgrep_bin)
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError):
+        print("magi-sec: scanner lab workspace unavailable", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130
+    sys.stdout.write(json.dumps(report, ensure_ascii=True, indent=2) + "\n")
+    return 3 if report["assessment_manifest"]["has_warnings"] else 0
+
+
 def _benchmark_prepare(args: argparse.Namespace) -> int:
     try:
         key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
@@ -512,6 +529,13 @@ def main(argv: list[str] | None = None) -> int:
     scan_exports.add_argument("--requests-dir", type=Path, help="Export all review requests to a new directory.")
     scan.add_argument("--round-id", help="Required for review request export.")
     scan.set_defaults(handler=_scan_import)
+
+    lab = subparsers.add_parser("scanner-lab", help="Execute the fixed synthetic scanner acceptance lab.")
+    lab.add_argument("--tool", required=True, choices=("semgrep",))
+    lab.add_argument("--output-dir", required=True, type=Path)
+    lab.add_argument("--round-id", required=True)
+    lab.add_argument("--semgrep-bin", help="Path to the trusted pinned Semgrep CE CLI.")
+    lab.set_defaults(handler=_scanner_lab)
 
     advisory = subparsers.add_parser("advisory-check", help="Compare Trivy candidates with local OSV records.")
     advisory.add_argument("--input", required=True, type=Path, help="Original Trivy vulnerability JSON.")

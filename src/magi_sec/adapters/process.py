@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import os
+from pathlib import Path
 import selectors
 import signal
 import subprocess
@@ -30,13 +31,14 @@ def _stop(process: subprocess.Popen[bytes]) -> None:
 
 def bounded_process(
     argv: list[str], *, stdin: bytes, env: dict[str, str], timeout: float,
-    max_output: int = MAX_PROCESS_OUTPUT,
+    max_output: int = MAX_PROCESS_OUTPUT, cwd: Path | None = None,
 ) -> ProcessResult:
     """Use argv, a bounded input file descriptor and streamed output caps.
 
-    The caller supplies a trusted sandbox launcher. No shell, inherited user
-    environment, output logging or automatic retry. Killing the launcher also
-    kills its sandbox child via bubblewrap's die-with-parent/PID namespace.
+    The caller supplies a trusted executable or sandbox launcher. This
+    transport does not itself enforce sandboxing. No shell, inherited user
+    environment, output logging or automatic retry. For bubblewrap callers,
+    killing the launcher also kills its sandbox child via die-with-parent.
     """
     deadline = time.monotonic() + timeout
     try:
@@ -45,7 +47,7 @@ def bounded_process(
             input_file.seek(0)
             process = subprocess.Popen(
                 argv, stdin=input_file, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                env=env, start_new_session=True, close_fds=True,
+                env=env, cwd=cwd, start_new_session=True, close_fds=True,
             )
             try:
                 assert process.stdout is not None and process.stderr is not None

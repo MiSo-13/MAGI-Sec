@@ -1,6 +1,6 @@
 # Architecture and consensus contract (design)
 
-The consensus domain, offline result collector and canonical review skill with project-local installer are implemented. An experimental independent-session launcher for tool-disabled hosted text review is implemented; see [automated review](automated-review.md). Real provider validation and live scanner integration remain release gates. Offline Nuclei, Semgrep, Trivy, Gitleaks and Checkov adapters are implemented (including Trivy config); see [multi-detector evidence workflow](scanner-import.md). See [manual review](manual-review.md). See the [implemented policy, precedence and usage](consensus.md). See [product requirements](requirements.md) for acceptance gates.
+The consensus domain, offline result collector and canonical review skill with project-local installer are implemented. An experimental independent-session launcher for tool-disabled hosted text review is implemented; see [automated review](automated-review.md). Real provider validation and constrained active scanner integration remain release gates. A fixed synthetic [Semgrep CE acceptance lab](semgrep-lab.md) validates real SAST output. Offline Nuclei, Semgrep, Trivy, Gitleaks and Checkov adapters are implemented (including Trivy config); see [multi-detector evidence workflow](scanner-import.md). See [manual review](manual-review.md). See the [implemented policy, precedence and usage](consensus.md). See [product requirements](requirements.md) for acceptance gates.
 
 ## Layers and dependency direction
 
@@ -35,6 +35,20 @@ runs the existing tool-disabled client sessions under a shared deadline and
 static session budget. It uses the same consensus/report builder without
 mixing manual votes or persisting raw model responses. No active testing
 authority or provider independence is conferred.
+
+## Real scanner fixture acceptance
+
+The [Semgrep lab](semgrep-lab.md) is an explicit optional Linux command
+that executes the pinned installed trusted CLI with only fixed packaged
+Python/Java source snippets and local rules in a private temporary working
+directory. It verifies scanned-file inventory, exact matches and version,
+normalizes the actual response through the existing SAST importer and
+prepares the standard sealed assessment. This is not a new validated-evidence
+authority: all three candidates remain unvalidated, independent verdicts
+are separate, and the absence of a scanner match is not a negative vote.
+No arbitrary source paths or rules are accepted, and the subprocess is
+bounded but not an OS-enforced network/mount sandbox. Generalized real-source
+execution and network-bound Nuclei execution therefore remain separate gates.
 
 ## Assessment lifecycle
 
