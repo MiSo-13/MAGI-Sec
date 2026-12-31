@@ -35,6 +35,7 @@ from .nuclei_scope import parse_scope
 from .osv_advisory import MAX_ADVISORY_BYTES, compare_advisories, render_advisory_request
 from .scanner_import import MAX_JSON_BYTES, _decode_json, import_gitleaks, import_semgrep, import_trivy, normalize_nuclei
 from .source_review_import import MAX_DISCOVERY_BYTES, import_source_review
+from .source_snapshot import MAX_SNAPSHOT_BYTES, verify_source_snapshot
 
 PLAN_SCHEMA = "magi-assessment-plan/1"
 MANIFEST_SCHEMA = "magi-assessment-manifest/1"
@@ -87,12 +88,15 @@ class _InputBudget:
     def __init__(self) -> None:
         self.used = 0
 
+    def reserve(self, count: int) -> None:
+        self.used += count
+        if self.used > MAX_TOTAL_INPUT:
+            raise AssessmentLimitError("assessment input budget exceeded")
+
     def read(self, path: Path, limit: int) -> bytes:
         with open_regular_document(path) as stream:
             raw = stream.read(min(limit, MAX_TOTAL_INPUT - self.used) + 1)
-        self.used += len(raw)
-        if self.used > MAX_TOTAL_INPUT:
-            raise AssessmentLimitError("assessment input budget exceeded")
+        self.reserve(len(raw))
         if len(raw) > limit:
             raise DetectorInputError("assessment source size limit exceeded")
         return raw
@@ -129,7 +133,8 @@ def _parse_plan(raw: bytes, parent: Path) -> tuple[dict, list[dict]]:
     parsed, ids = [], set()
     for source in sources:
         item = dict(_fields(source, {"source_id", "tool", "input", "scope", "engine_version", "rules_version"},
-                            {"observed_at", "gitleaks_mode", "source_root", "advisory"}))
+                            {"observed_at", "gitleaks_mode", "source_root", "advisory",
+                             "source_snapshot", "snapshot_root"}))
         ident = safe_label(item["source_id"])
         if ident.casefold() in ids:
             raise DetectorInputError("duplicate assessment source ID")
@@ -140,7 +145,9 @@ def _parse_plan(raw: bytes, parent: Path) -> tuple[dict, list[dict]]:
         if ((tool != "nuclei") != ("observed_at" in item)
                 or (tool == "gitleaks") != ("gitleaks_mode" in item)
                 or (tool in ("trivy-config", "checkov")) != ("source_root" in item)
-                or ("advisory" in item and tool != "trivy")):
+                or ("advisory" in item and tool != "trivy")
+                or ("source_snapshot" in item) != ("snapshot_root" in item)
+                or ("source_snapshot" in item and tool != "source-review")):
             raise DetectorInputError("invalid detector-specific assessment options")
         safe_label(item["engine_version"])
         safe_label(item["rules_version"])
@@ -154,6 +161,14 @@ def _parse_plan(raw: bytes, parent: Path) -> tuple[dict, list[dict]]:
             opaque_text(item["source_root"])
         item["input"] = _operator_path(item["input"], parent)
         item["scope"] = _operator_path(item["scope"], parent)
+        if "source_snapshot" in item:
+            item["source_snapshot"] = _operator_path(item["source_snapshot"], parent)
+            # A root of "." is useful and explicit; only accepted here, never
+            # as a document path. Parent traversal remains disallowed.
+            root = Path(opaque_text(item["snapshot_root"]))
+            if ".." in root.parts:
+                raise DetectorInputError("invalid source snapshot root path")
+            item["snapshot_root"] = root if root.is_absolute() else parent / root
         if "advisory" in item:
             advisory = dict(_fields(item["advisory"], {"input", "retrieved_at", "evaluated_at"}, {"max_age_days"}))
             advisory["input"] = _operator_path(advisory["input"], parent)
@@ -181,7 +196,13 @@ def _import_source(source: dict, budget: _InputBudget, key: bytes) -> DetectorRe
     artifact_scope = parse_artifact_scope(scope, "artifact" if tool == "trivy" else "source")
     options = {"engine_version": engine, "rules_version": rules, "observed_at": source["observed_at"]}
     if tool == "source-review":
-        return import_source_review(raw, artifact_scope, key, **options)
+        snapshot = None
+        if "source_snapshot" in source:
+            snapshot = verify_source_snapshot(
+                budget.read(source["source_snapshot"], MAX_SNAPSHOT_BYTES),
+                source["snapshot_root"], artifact_scope, key, reserve_bytes=budget.reserve,
+            )
+        return import_source_review(raw, artifact_scope, key, snapshot=snapshot, **options)
     if tool == "gitleaks":
         return import_gitleaks(raw, artifact_scope, key, scan_mode=source["gitleaks_mode"], **options)
     if tool in ("trivy-config", "checkov"):
@@ -433,7 +454,20 @@ def _source_context(raw: bytes, entry: dict, key: bytes) -> tuple[dict, set[str]
             or not isinstance(source_digest, str) or not _DIGEST.fullmatch(source_digest)
             or (root_digest is not None and (not isinstance(root_digest, str) or not _DIGEST.fullmatch(root_digest)))):
         raise DetectorInputError("invalid sealed detector comparison digest")
+    snapshot_digest = data.get("source_snapshot_hmac_sha256")
+    selection_digest = data.get("source_selection_hmac_sha256")
+    anchored = data.get("source_format_version") == "magi-source-candidates-1-anchored"
+    if ((snapshot_digest is None) != (selection_digest is None)
+            or anchored != (snapshot_digest is not None)
+            or (snapshot_digest is not None and (
+                entry.get("tool") != "source-review"
+                or not isinstance(snapshot_digest, str) or not _DIGEST.fullmatch(snapshot_digest)
+                or not isinstance(selection_digest, str) or not _DIGEST.fullmatch(selection_digest)
+            ))):
+        raise DetectorInputError("invalid sealed source snapshot context")
     return {
+        **({"source_snapshot_hmac_sha256": snapshot_digest,
+            "source_selection_hmac_sha256": selection_digest} if snapshot_digest is not None else {}),
         "scope_hmac_sha256": fingerprint(key, "assessment-retest-scope/1", scope_digest),
         "source_root_hmac_sha256": root_digest,
         "engine_version": safe_label(data.get("engine_version_declared")),

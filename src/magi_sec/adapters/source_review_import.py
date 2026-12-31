@@ -5,6 +5,7 @@ Only an operator-approved scope and bounded candidate JSON are consumed.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 import re
 
 from magi_sec.application.detector_identity import DetectorInputError, fingerprint, safe_label
@@ -13,6 +14,7 @@ from magi_sec.application.review import MAX_INPUT_BYTES
 
 from .artifact_scope import ArtifactScope, relative_path
 from .scanner_import import ScanLimitError, _Inventory, _decode, _list, _timestamp
+from .source_snapshot import SourceSnapshot
 
 SOURCE_REVIEW_SCHEMA = "magi-source-candidates/1"
 MAX_DISCOVERY_BYTES = MAX_INPUT_BYTES
@@ -23,7 +25,7 @@ _SEVERITIES = ("unknown", "low", "medium", "high", "critical")
 
 def import_source_review(
     raw: bytes, scope: ArtifactScope, key: bytes, *, engine_version: str,
-    rules_version: str, observed_at: str,
+    rules_version: str, observed_at: str, snapshot: SourceSnapshot | None = None,
 ) -> DetectorReport:
     """Convert proposals into stable, pseudonymized review request identities."""
     if not isinstance(key, bytes) or len(key) != 32:
@@ -44,6 +46,13 @@ def import_source_review(
         raise DetectorInputError("failed source discovery cannot contain candidates")
 
     inventory = _Inventory()
+    captured = {}
+    if snapshot is not None:
+        if (snapshot.scope_id != scope.scope_id or snapshot.authorization_ref != scope.authorization_ref
+                or snapshot.scope_hmac_sha256 != fingerprint(key, "source-snapshot-scope/1", scope.manifest_sha256)):
+            raise DetectorInputError("source snapshot scope mismatch")
+        captured = {file.path: file for file in snapshot.files}
+        inventory.counts.update({"source_not_in_snapshot": 0, "source_line_out_of_range": 0})
     if data["state"] == "PARTIAL":
         inventory.warn("scanner_skipped", "/state")
     elif data["state"] == "FAILED":
@@ -71,6 +80,14 @@ def import_source_review(
             if asset is None:
                 inventory.warn("out_of_scope", ref)
                 continue
+            if snapshot is not None:
+                file = captured.get(path)
+                if file is None:
+                    inventory.warn("source_not_in_snapshot", ref)
+                    continue
+                if end > file.line_count:
+                    inventory.warn("source_line_out_of_range", ref)
+                    continue
             location = fingerprint(key, "source-review-location/1", scope.scope_id, path, start, end)
             identity = fingerprint(key, "source-review-candidate/1", scope.scope_id, asset, location, cwe)
             candidate = DetectorCandidate(
@@ -82,9 +99,22 @@ def import_source_review(
             inventory.warn("malformed", ref)
             continue
         inventory.add(candidate, 0)
-    return inventory.finish(
+    report = inventory.finish(
         detector="source-review", category="AI_SOURCE_REVIEW", scope=scope, raw=raw,
         engine_version=engine_version, rules_version=rules_version,
-        format_version="magi-source-candidates-1", observed_at=observed_at,
+        format_version=("magi-source-candidates-1-anchored" if snapshot is not None else "magi-source-candidates-1"),
+        observed_at=observed_at,
         reported_engine=None, source_hmac_key=key,
+    )
+    if snapshot is None:
+        return report
+    return replace(
+        report,
+        has_warnings=(report.has_warnings or bool(inventory.counts["source_not_in_snapshot"])
+                      or bool(inventory.counts["source_line_out_of_range"])),
+        source_snapshot_hmac_sha256=snapshot.snapshot_hmac_sha256,
+        source_selection_hmac_sha256=fingerprint(
+            key, "source-snapshot-selection/1", snapshot.scope_hmac_sha256,
+            [(file.path, file.asset_id) for file in snapshot.files],
+        ),
     )

@@ -24,13 +24,14 @@ from magi_sec.adapters.benchmark_workspace import (
 from magi_sec.adapters.benchmark_batch import (
     DEFAULT_BENCHMARK_MAX_SESSIONS, plan_benchmark_batch, preview_benchmark_batch, run_benchmark_batch,
 )
-from magi_sec.adapters.document_io import open_regular_document, read_document
+from magi_sec.adapters.document_io import open_regular_document, read_document, write_new_document
 from magi_sec.adapters.iac_import import import_checkov, import_trivy_config
 from magi_sec.adapters.osv_advisory import (
     MAX_ADVISORY_BYTES, compare_advisories, render_advisory_request,
 )
 from magi_sec.adapters.artifact_scope import parse_artifact_scope
 from magi_sec.adapters.source_review_import import MAX_DISCOVERY_BYTES, import_source_review
+from magi_sec.adapters.source_snapshot import create_source_snapshot, encode_snapshot, verify_source_snapshot
 from magi_sec.adapters.semgrep_lab import run_semgrep_lab
 from magi_sec.adapters.nuclei_lab import run_nuclei_lab
 from magi_sec.adapters.trivy_lab import run_trivy_lab
@@ -193,6 +194,40 @@ def _nuclei_import(args: argparse.Namespace) -> int:
     return 0
 
 
+def _source_snapshot(args: argparse.Namespace) -> int:
+    try:
+        key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
+        scope = parse_artifact_scope(read_document(args.scope), "source")
+        if os.path.lexists(args.output):
+            raise DetectorInputError("source snapshot output already exists")
+        snapshot = create_source_snapshot(args.project_root, args.file, scope, key)
+        write_new_document(args.output, encode_snapshot(snapshot))
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError):
+        print("magi-sec: source snapshot input or output unavailable; no existing output overwritten",
+              file=sys.stderr)
+        return 2
+    print(json.dumps(snapshot.summary(), indent=2))
+    return 0
+
+
+def _source_snapshot_verify(args: argparse.Namespace) -> int:
+    try:
+        key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
+        scope = parse_artifact_scope(read_document(args.scope), "source")
+        snapshot = verify_source_snapshot(read_document(args.snapshot), args.project_root, scope, key)
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError):
+        print("magi-sec: source snapshot verification input missing or unreadable", file=sys.stderr)
+        return 2
+    print(json.dumps({**snapshot.summary(), "current_bytes_match": True}, indent=2))
+    return 0
+
+
 def _scan_import(args: argparse.Namespace) -> int:
     selected = args.review_candidate is not None or args.requests_dir is not None
     if selected != (args.round_id is not None):
@@ -207,6 +242,11 @@ def _scan_import(args: argparse.Namespace) -> int:
         return 2
     if (args.tool in ("trivy-config", "checkov")) != (args.source_root is not None):
         print("magi-sec: --source-root is required only for Trivy config/Checkov", file=sys.stderr)
+        return 2
+    if ((args.source_snapshot is None) != (args.snapshot_root is None)
+            or (args.source_snapshot is not None and args.tool != "source-review")):
+        print("magi-sec: --source-snapshot and --snapshot-root must be supplied together for source-review",
+              file=sys.stderr)
         return 2
     try:
         key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
@@ -229,7 +269,12 @@ def _scan_import(args: argparse.Namespace) -> int:
                     "observed_at": args.observed_at,
                 }
                 if args.tool == "source-review":
-                    report = import_source_review(raw, scope, key, **options)
+                    snapshot = None
+                    if args.source_snapshot is not None:
+                        snapshot = verify_source_snapshot(
+                            read_document(args.source_snapshot), args.snapshot_root, scope, key,
+                        )
+                    report = import_source_review(raw, scope, key, snapshot=snapshot, **options)
                 elif args.tool == "gitleaks":
                     report = import_gitleaks(raw, scope, key, scan_mode=args.gitleaks_mode, **options)
                 elif args.tool in ("trivy-config", "checkov"):
@@ -301,6 +346,7 @@ def _assessment_prepare(args: argparse.Namespace) -> int:
         direct_fields = (
             "assessment_id", "round_id", "source_id", "max_candidates", "input", "scope",
             "engine_version", "rules_version", "observed_at", "gitleaks_mode", "source_root",
+            "source_snapshot", "snapshot_root",
         )
         if args.plan is not None:
             if any(getattr(args, field) is not None for field in direct_fields):
@@ -317,7 +363,7 @@ def _assessment_prepare(args: argparse.Namespace) -> int:
                 "input": args.input, "scope": args.scope,
                 "engine_version": args.engine_version, "rules_version": args.rules_version,
             }
-            for field in ("observed_at", "gitleaks_mode", "source_root"):
+            for field in ("observed_at", "gitleaks_mode", "source_root", "source_snapshot", "snapshot_root"):
                 if getattr(args, field) is not None:
                     source[field] = getattr(args, field)
             plan = {
@@ -583,6 +629,19 @@ def main(argv: list[str] | None = None) -> int:
     nuclei.add_argument("--round-id", help="Required for review request export.")
     nuclei.set_defaults(handler=_nuclei_import)
 
+    snapshot = subparsers.add_parser("source-snapshot", help="Capture a private inventory of explicitly approved source files.")
+    snapshot.add_argument("--project-root", type=Path, required=True)
+    snapshot.add_argument("--scope", type=Path, required=True)
+    snapshot.add_argument("--file", action="append", required=True, help="Exact relative POSIX source path; repeat for each file.")
+    snapshot.add_argument("--output", type=Path, required=True, help="New private snapshot JSON file.")
+    snapshot.set_defaults(handler=_source_snapshot)
+
+    snapshot_verify = subparsers.add_parser("source-snapshot-verify", help="Verify an inventory and current approved file bytes.")
+    snapshot_verify.add_argument("--project-root", type=Path, required=True)
+    snapshot_verify.add_argument("--scope", type=Path, required=True)
+    snapshot_verify.add_argument("--snapshot", type=Path, required=True)
+    snapshot_verify.set_defaults(handler=_source_snapshot_verify)
+
     scan = subparsers.add_parser("scan-import", help="Normalize authorized detector results offline.")
     scan.add_argument("--tool", choices=TOOLS, required=True)
     scan.add_argument("--input", required=True, type=Path)
@@ -592,6 +651,8 @@ def main(argv: list[str] | None = None) -> int:
     scan.add_argument("--observed-at", help="Operator-declared observation timestamp with timezone (except Nuclei).")
     scan.add_argument("--gitleaks-mode", choices=("dir", "git"), help="Required only for Gitleaks JSON.")
     scan.add_argument("--source-root", help="Original approved absolute POSIX scan root (Trivy config/Checkov only).")
+    scan.add_argument("--source-snapshot", type=Path, help="Verified source inventory (source-review only).")
+    scan.add_argument("--snapshot-root", type=Path, help="Approved current project root (required with --source-snapshot).")
     scan_exports = scan.add_mutually_exclusive_group()
     scan_exports.add_argument("--review-candidate", help="Emit one candidate as a MAGI review request.")
     scan_exports.add_argument("--requests-dir", type=Path, help="Export all review requests to a new directory.")
@@ -638,6 +699,8 @@ def main(argv: list[str] | None = None) -> int:
     direct.add_argument("--observed-at", help="Actual scan timestamp with timezone (required except for Nuclei).")
     direct.add_argument("--gitleaks-mode", choices=("dir", "git"), help="Required only for Gitleaks.")
     direct.add_argument("--source-root", help="Original approved absolute POSIX scan root (Trivy config/Checkov only).")
+    direct.add_argument("--source-snapshot", help="Verified source inventory (source-review only).")
+    direct.add_argument("--snapshot-root", help="Approved current project root (required with --source-snapshot).")
     direct.add_argument("--max-candidates", type=int)
     prepare.add_argument("--output-dir", required=True, type=Path)
     prepare.set_defaults(handler=_assessment_prepare)
