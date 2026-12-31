@@ -221,6 +221,11 @@ def execute_fixture(case: FixtureCase) -> FixtureResult:
         except Exception:
             # No exception text or raw response material in the evaluation.
             observations.append(ProbeObservation(False, "probe-error", None))
+    return summarize_observations(tuple(observations))
+
+
+def summarize_observations(observations: tuple[ProbeObservation, ProbeObservation]) -> FixtureResult:
+    """Derive coverage only from two consistent, successful probe observations."""
     first, second = observations
     baseline = first.baseline_ok and second.baseline_ok
     boundary = first.direction is not None and second.direction is not None

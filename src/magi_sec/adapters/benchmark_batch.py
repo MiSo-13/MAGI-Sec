@@ -11,9 +11,9 @@ from magi_sec.domain.models import ParticipantRole
 from .benchmark_workspace import PreparedBenchmark, build_benchmark_report, require_hosted_corpus
 from .hosted_batch import BatchPlan, HostedBatch, plan_selection, preview_selection
 from .local_cli import LocalCLIAdapter
-from .local_fixtures import CASES, CORPUS_VERSION, FIXTURE_SCOPE
+from .fixture_corpus import LOCAL_CORPUS
 
-DEFAULT_BENCHMARK_MAX_SESSIONS = len(CASES) * len(ParticipantRole)
+DEFAULT_BENCHMARK_MAX_SESSIONS = len(LOCAL_CORPUS.cases) * len(ParticipantRole)
 
 
 def plan_benchmark_batch(
@@ -33,14 +33,15 @@ def preview_benchmark_batch(
     available = require_hosted_corpus(prepared)
     return {
         "schema_version": "magi-benchmark-execution-plan/1",
-        "corpus_version": CORPUS_VERSION,
-        "scope_id": FIXTURE_SCOPE,
+        "corpus_version": prepared.corpus.version,
+        "scope_id": prepared.corpus.scope_id,
         "round_id": prepared.manifest["round_id"],
         "manifest_hmac_sha256": prepared.manifest["manifest_hmac_sha256"],
         **preview_selection(available, plan, configs),
         "valid_fixture_oracles": len(available),
         "metrics_scope": "all_oracle_valid_cases",
-        "evaluation_scope": "built_in_in_process_fixtures_only",
+        "evaluation_scope": prepared.corpus.evaluation_scope,
+        **({"runtime": prepared.manifest["runtime"]} if "runtime" in prepared.manifest else {}),
     }
 
 

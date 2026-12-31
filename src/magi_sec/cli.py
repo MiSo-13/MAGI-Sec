@@ -360,7 +360,7 @@ def _assessment_run(args: argparse.Namespace) -> int:
 def _benchmark_prepare(args: argparse.Namespace) -> int:
     try:
         key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
-        manifest = prepare_benchmark(args.output_dir, key, args.round_id)
+        manifest = prepare_benchmark(args.output_dir, key, args.round_id, corpus_name=args.corpus)
     except DetectorInputError as exc:
         print(f"magi-sec: {exc}", file=sys.stderr)
         return 2
@@ -540,6 +540,8 @@ def main(argv: list[str] | None = None) -> int:
     benchmark_prepare = subparsers.add_parser("benchmark-prepare", help="Prepare the fixed local security fixture corpus.")
     benchmark_prepare.add_argument("--output-dir", required=True, type=Path)
     benchmark_prepare.add_argument("--round-id", required=True)
+    benchmark_prepare.add_argument("--corpus", choices=("local", "django"), default="local",
+                                   help="Fixed fixture corpus (django requires the django-lab extra).")
     benchmark_prepare.set_defaults(handler=_benchmark_prepare)
     benchmark_evaluate = subparsers.add_parser("benchmark-evaluate", help="Recheck local fixtures and score independent verdicts.")
     benchmark_evaluate.add_argument("--run-dir", required=True, type=Path)

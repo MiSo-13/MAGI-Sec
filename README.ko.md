@@ -113,9 +113,21 @@ magi-sec benchmark-run --run-dir runs/local-benchmark --all-candidates \
 `--dry-run` 대신 `--allow-provider-transfer`를 지정하면 승인된 독립 세션에서
 누락·실패·취소를 반영해 역할별, 초기 다수결, 증거 기반 합의의 지표를 출력합니다.
 실제 실행에는 기존 Linux 격리 환경과 제공자 API 인증이 필요하며 비용이 발생할 수
-있습니다. 현재 검증 범위는 내장 합성 API뿐이며 Spring/Django의 실제 프레임워크
-동작이나 운영 시스템, 실제 AI의 탐지 정확도 및 제공자 호환성을 아직 증명하지
-않았습니다. [벤치마크 사용 방법](docs/local-benchmark.md)
+있습니다. [벤치마크 사용 방법](docs/local-benchmark.md)
+
+Linux에서는 선택적 Django/DRF 검증 코퍼스도 실행할 수 있습니다. 실제 DRF
+토큰 인증·권한 검사, Django ORM 조회 및 파일 응답을 메모리 SQLite와
+테스트 클라이언트로 검증합니다. 기본 설치 및 CI에 Django를 추가하지 않습니다.
+
+```bash
+python -m pip install '.[django-lab]'
+magi-sec benchmark-prepare --corpus django --output-dir runs/django-benchmark --round-id round-01
+magi-sec benchmark-evaluate --run-dir runs/django-benchmark --format markdown
+```
+
+동일한 HMAC 키 설정과 실행 흐름은 [Django 벤치마크 가이드](docs/django-benchmark.md)를
+참고하세요. 내장 합성 데이터만 사용하며 운영 시스템, 실제 JWT, Spring,
+AI 제공자 호환성 및 탐지 정확도는 아직 검증하지 않았습니다.
 
 ## 다양한 보안 도구의 기존 점검 결과 가져오기
 

@@ -17,6 +17,9 @@ classifiers = [
     "Topic :: Security",
 ]
 
+[project.optional-dependencies]
+django-lab = ["Django>=5.2,<5.3", "djangorestframework>=3.16,<3.17"]
+
 [project.scripts]
 magi-sec = "magi_sec.cli:main"
 

@@ -12,7 +12,9 @@ credential/token, source filesystem or provider call. The optional
 `benchmark-run` connects only these verified requests to the existing
 isolated hosted reviewer after explicit transfer consent. All local fixture
 operations are defined by the installed corpus and cannot be extended by a
-JSON review request. Spring Boot/Django framework integration and actual
+JSON review request. This is the default `--corpus local`. The optional
+[Django/DRF corpus](django-benchmark.md) uses real framework components with
+a distinct scope and runtime-bound manifest. Spring Boot fixtures and actual
 scanner/AI acceptance tests remain future work.
 
 ## Corpus and oracle
@@ -276,6 +278,7 @@ model accuracy was established; the real-client gate remains required.
 - 130: cancelled hosted execution; partial report if handled during review.
 
 Default CI remains the existing single Python test job, with synthetic hosted
-client responses only. Actual framework
-fixtures, real detectors, authorized hosted reviewer runs and blinded,
-larger diverse evaluation corpora are required before production claims.
+client responses only. Optional real Django/DRF integration tests run when
+the extra is installed. Additional framework fixtures, real detectors,
+authorized hosted reviewer runs and larger diverse, blinded evaluation
+corpora are required before production claims.
