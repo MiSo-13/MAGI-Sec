@@ -30,6 +30,7 @@ from magi_sec.adapters.osv_advisory import (
 from magi_sec.adapters.artifact_scope import parse_artifact_scope
 from magi_sec.adapters.semgrep_lab import run_semgrep_lab
 from magi_sec.adapters.nuclei_lab import run_nuclei_lab
+from magi_sec.adapters.trivy_lab import run_trivy_lab
 from magi_sec.adapters.scanner_import import (
     MAX_JSON_BYTES, import_gitleaks, import_semgrep, import_trivy, normalize_nuclei,
 )
@@ -362,7 +363,14 @@ def _assessment_run(args: argparse.Namespace) -> int:
 def _scanner_lab(args: argparse.Namespace) -> int:
     try:
         key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
-        if args.tool == "nuclei":
+        if args.tool != "trivy" and (args.trivy_bin is not None or args.trivy_cache_dir is not None):
+            raise DetectorInputError("Trivy options apply only to the Trivy lab")
+        if args.tool == "trivy":
+            if args.semgrep_bin is not None or args.nuclei_bin is not None or args.allow_local_http:
+                raise DetectorInputError("Semgrep and Nuclei options do not apply to the Trivy lab")
+            report = run_trivy_lab(args.output_dir, key, args.round_id,
+                                   executable=args.trivy_bin, cache_dir=args.trivy_cache_dir)
+        elif args.tool == "nuclei":
             if args.semgrep_bin is not None:
                 raise DetectorInputError("--semgrep-bin applies only to the Semgrep lab")
             report = run_nuclei_lab(args.output_dir, key, args.round_id,
@@ -540,12 +548,14 @@ def main(argv: list[str] | None = None) -> int:
     scan.set_defaults(handler=_scan_import)
 
     lab = subparsers.add_parser("scanner-lab", help="Execute the fixed synthetic scanner acceptance lab.")
-    lab.add_argument("--tool", required=True, choices=("semgrep", "nuclei"))
+    lab.add_argument("--tool", required=True, choices=("semgrep", "nuclei", "trivy"))
     lab.add_argument("--output-dir", required=True, type=Path)
     lab.add_argument("--round-id", required=True)
     lab.add_argument("--semgrep-bin", help="Path to the trusted pinned Semgrep CE CLI.")
     lab.add_argument("--nuclei-bin", help="Path to the pinned official Nuclei Linux amd64 binary.")
     lab.add_argument("--allow-local-http", action="store_true", help="Opt in to two fixed isolated loopback HTTP requests.")
+    lab.add_argument("--trivy-bin", help="Path to the pinned official Trivy Linux amd64 binary.")
+    lab.add_argument("--trivy-cache-dir", type=Path, help="Trusted local Trivy vulnerability database cache.")
     lab.set_defaults(handler=_scanner_lab)
 
     advisory = subparsers.add_parser("advisory-check", help="Compare Trivy candidates with local OSV records.")

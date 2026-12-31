@@ -1,6 +1,6 @@
 # Architecture and consensus contract (design)
 
-The consensus domain, offline result collector and canonical review skill with project-local installer are implemented. An experimental independent-session launcher for tool-disabled hosted text review is implemented; see [automated review](automated-review.md). Real provider validation and constrained active scanner integration remain release gates. A fixed synthetic [Semgrep CE acceptance lab](semgrep-lab.md) validates real SAST output. Offline Nuclei, Semgrep, Trivy, Gitleaks and Checkov adapters are implemented (including Trivy config); see [multi-detector evidence workflow](scanner-import.md). See [manual review](manual-review.md). See the [implemented policy, precedence and usage](consensus.md). See [product requirements](requirements.md) for acceptance gates.
+The consensus domain, offline result collector and canonical review skill with project-local installer are implemented. An experimental independent-session launcher for tool-disabled hosted text review is implemented; see [automated review](automated-review.md). Real provider validation and constrained active scanner integration remain release gates. A fixed synthetic [Semgrep CE acceptance lab](semgrep-lab.md) validates real SAST output. A fixed [Trivy SBOM acceptance lab](trivy-lab.md) validates actual SCA output against a selected advisory. Offline Nuclei, Semgrep, Trivy, Gitleaks and Checkov adapters are implemented (including Trivy config); see [multi-detector evidence workflow](scanner-import.md). See [manual review](manual-review.md). See the [implemented policy, precedence and usage](consensus.md). See [product requirements](requirements.md) for acceptance gates.
 
 ## Layers and dependency direction
 
@@ -61,6 +61,14 @@ authority is granted. No shared-network fallback or operator-supplied
 target/template is enabled. Engine/version and template syntax were
 verified; real HTTP execution is still unverified because namespace
 creation was denied on the development host.
+
+The [Trivy SBOM lab](trivy-lab.md) executes a pinned official engine using
+only two generated CycloneDX SBOMs and a private bounded copy of a trusted
+local vulnerability DB. It checks package inventory, artifact identity and a
+published CVE's positive/negative labels. Other matches from either fixture
+are preserved as unvalidated candidates in the existing assessment workflow.
+Database digest and timestamps are recorded; publisher and OS isolation are
+not attested. Remediation for one CVE is not evidence of general safety.
 
 ## Assessment lifecycle
 

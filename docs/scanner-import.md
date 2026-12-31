@@ -15,9 +15,10 @@ scanners, fetching rules/databases, opening assessed files, or calling model API
 | Trivy config / Checkov | IAC | Authorized source configuration JSON results for supported frameworks |
 
 The optional [Semgrep CE execution lab](semgrep-lab.md) validates actual
-Semgrep 1.190.0 output against a fixed synthetic Python/Java corpus. Trivy
-vulnerability, Gitleaks, IaC and real isolated Nuclei HTTP scanner acceptance
-gates remain open. The [Nuclei fixture launcher](nuclei-lab.md) is implemented
+Semgrep 1.190.0 output against a fixed synthetic Python/Java corpus. The
+[Trivy SBOM lab](trivy-lab.md) validates Trivy 0.77.0 against two synthetic
+SBOMs with a trusted recent database and produces ordinary review requests.
+Gitleaks, IaC and real isolated Nuclei HTTP acceptance gates remain open. The [Nuclei fixture launcher](nuclei-lab.md) is implemented
 with a fail-closed namespace check, but no successful isolated HTTP scan has
 been observed yet. Neither a tool match, a dependency version, a reported fix,
 nor matching detector opinions establishes confirmed exposure. Real scanner
