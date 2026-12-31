@@ -4,7 +4,9 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from magi_sec.skill_install import SKILL_FILES, SKILL_NAME, SkillInstallError, install_skill
+from magi_sec.skill_install import (
+    DISCOVERY_FILES, DISCOVERY_SKILL, SKILL_FILES, SKILL_NAME, SkillInstallError, install_skill,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -61,4 +63,33 @@ class SkillInstallTests(unittest.TestCase):
             project = Path(tmp)
             with self.assertRaises(SkillInstallError):
                 install_skill(project, project, "both")
+            self.assertFalse((project / ".agents").exists())
+
+    def test_discovery_installs_separately_and_preserves_review_skill(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            review = install_skill(ROOT, project, "both")
+            discovery = install_skill(ROOT, project, "both", DISCOVERY_SKILL)
+            for path, state in discovery:
+                self.assertEqual(state, "installed")
+                self.assertEqual(path.name, DISCOVERY_SKILL)
+                for relative in DISCOVERY_FILES:
+                    self.assertEqual((path / relative).read_bytes(),
+                                     (ROOT / "skills" / DISCOVERY_SKILL / relative).read_bytes())
+            self.assertEqual([state for _, state in install_skill(ROOT, project, "both", DISCOVERY_SKILL)],
+                             ["unchanged", "unchanged"])
+            for path, _ in review:
+                self.assertEqual((path / "SKILL.md").read_bytes(),
+                                 (ROOT / "skills" / SKILL_NAME / "SKILL.md").read_bytes())
+
+    def test_discovery_conflict_does_not_install_other_client(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            skill = project / ".claude/skills" / DISCOVERY_SKILL
+            skill.mkdir(parents=True)
+            file = skill / "SKILL.md"
+            file.write_text("existing discovery skill")
+            with self.assertRaises(SkillInstallError):
+                install_skill(ROOT, project, "both", DISCOVERY_SKILL)
+            self.assertEqual(file.read_text(), "existing discovery skill")
             self.assertFalse((project / ".agents").exists())

@@ -82,15 +82,15 @@ below (`--observed-at`, `--gitleaks-mode`, `--source-root`). The command
 constructs canonical plan JSON in memory, verifies it using the same
 parser and seals its bytes without saving a separate plan. It imports
 existing reports only; no scope is inferred or authorization issued.
-Use the same source ID and scope for later retests. All six detector
-types are supported; multi-source and optional OSV advisory enrichment
+Use the same source ID and scope for later retests. All six scanner
+types and `source-review` AI proposals are supported; multi-source and optional OSV advisory enrichment
 still require `--plan`. Do not mix direct source options with `--plan`.
 See the [project review quickstart (Korean)](project-quickstart.ko.md)
 for a practical workflow using already obtained authorized reports.
 
 ### Plan format
 
-The [example plan](../examples/assessment-plan.json) includes every adapter.
+The [example plan](../examples/assessment-plan.json) includes all six scanner adapters. AI proposals can also be imported with the [source-review workflow](source-discovery.ko.md).
 Use strict JSON with no unknown keys, no duplicate keys, a unique safe
 assessment ID and a unique review round ID:
 
@@ -129,6 +129,7 @@ not broaden any source scope.
 | --- | --- |
 | nuclei | None (event timestamps from JSONL) |
 | semgrep | observed_at |
+| source-review | observed_at; [AI proposal JSON](source-discovery.ko.md) |
 | trivy | observed_at; optional advisory object |
 | gitleaks | observed_at; gitleaks_mode=dir or git |
 | trivy-config, checkov | observed_at; source_root (original approved absolute POSIX scan root) |
@@ -256,7 +257,7 @@ is automatically a verified fix.
   bounds also apply). Prepared output: 64 MiB aggregate, 16 MiB per
   report/advisory, request/response 64 KiB, manifest 2 MiB. Verdict reads:
   128 MiB aggregate, including oversized read attempts up to the per-file
-  limit plus one byte. No automatic provider calls or active scans.
+  limit plus one byte. No automatic provider calls or active scans. AI proposal input is independently limited to 64 KiB and 256 rows.
 - Exit 0: prepared/imported without warnings OR aggregate report produced
   without incomplete source/participant states. This is **not** a pass/fail
   security verdict; even INCONCLUSIVE findings may yield 0.

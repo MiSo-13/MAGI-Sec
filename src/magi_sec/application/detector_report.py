@@ -118,6 +118,16 @@ def _request(report: DetectorReport, candidate: DetectorCandidate, round_id: str
         f"occurrences={candidate.occurrences}; declared provenance not verified."
     )
     extra = []
+    if report.detector == "source-review":
+        # An AI proposal is neither an independent verdict nor a detector-
+        # validated finding. The cited source location itself is unverified.
+        reference = (
+            f"Unvalidated AI source proposal; classification={candidate.rule_id}; "
+            f"{source_identity}; ref={candidate.source_refs[0]}; "
+            f"occurrences={candidate.occurrences}; source path and lines not verified; "
+            "not a participant vote."
+        )
+        extra.append("Obtain authorized local context independently; abstain if insufficient.")
     if report.detector == "gitleaks":
         extra.append(f"Report mode={report.source_format_version}; credential validity not tested.")
     if candidate.config_framework:
@@ -152,7 +162,8 @@ def _request(report: DetectorReport, candidate: DetectorCandidate, round_id: str
         "observations": [{
             "evidence_id": candidate.evidence_id,
             "source": f"{report.detector} offline import",
-            "method": "unvalidated detector observation",
+            "method": ("unvalidated AI source proposal" if report.detector == "source-review"
+                       else "unvalidated detector observation"),
             "reference": reference, "observed_at": candidate.first_seen,
         }],
     }
@@ -173,7 +184,7 @@ def export_detector_requests(report: DetectorReport, directory: Path, round_id: 
     safe_label(round_id)
     directory.mkdir(mode=0o700, parents=False, exist_ok=False)
     for candidate in report.candidates:
-        if not re.fullmatch(r"(?:nuclei|semgrep|trivy|gitleaks|trivy-config|checkov)-[0-9a-f]{64}", candidate.candidate_id):
+        if not re.fullmatch(r"(?:nuclei|semgrep|trivy|gitleaks|trivy-config|checkov|source-review)-[0-9a-f]{64}", candidate.candidate_id):
             raise DetectorInputError("invalid generated candidate identity")
         with (directory / f"{candidate.candidate_id}.json").open("x", encoding="utf-8") as stream:
             stream.write(_request(report, candidate, round_id))

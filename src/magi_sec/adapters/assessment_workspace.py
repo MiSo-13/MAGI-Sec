@@ -34,6 +34,7 @@ from .nuclei_import import MAX_FILE_BYTES, import_nuclei
 from .nuclei_scope import parse_scope
 from .osv_advisory import MAX_ADVISORY_BYTES, compare_advisories, render_advisory_request
 from .scanner_import import MAX_JSON_BYTES, _decode_json, import_gitleaks, import_semgrep, import_trivy, normalize_nuclei
+from .source_review_import import MAX_DISCOVERY_BYTES, import_source_review
 
 PLAN_SCHEMA = "magi-assessment-plan/1"
 MANIFEST_SCHEMA = "magi-assessment-manifest/1"
@@ -45,8 +46,8 @@ MAX_TOTAL_INPUT = 128 * 1024 * 1024
 MAX_TOTAL_ARTIFACTS = 64 * 1024 * 1024
 MAX_MANIFEST = 2 * 1024 * 1024
 MAX_ARTIFACT = 16 * 1024 * 1024
-TOOLS = ("nuclei", "semgrep", "trivy", "gitleaks", "trivy-config", "checkov")
-_CANDIDATE = re.compile(r"(?:nuclei|semgrep|trivy|gitleaks|trivy-config|checkov)-[0-9a-f]{64}")
+TOOLS = ("nuclei", "semgrep", "trivy", "gitleaks", "trivy-config", "checkov", "source-review")
+_CANDIDATE = re.compile(r"(?:nuclei|semgrep|trivy|gitleaks|trivy-config|checkov|source-review)-[0-9a-f]{64}")
 _DIGEST = re.compile(r"[0-9a-f]{64}")
 
 
@@ -170,7 +171,8 @@ def _parse_plan(raw: bytes, parent: Path) -> tuple[dict, list[dict]]:
 def _import_source(source: dict, budget: _InputBudget, key: bytes) -> DetectorReport:
     tool = source["tool"]
     scope = budget.read(source["scope"], MAX_INPUT_BYTES)
-    raw = budget.read(source["input"], MAX_FILE_BYTES if tool == "nuclei" else MAX_JSON_BYTES)
+    limit = {"nuclei": MAX_FILE_BYTES, "source-review": MAX_DISCOVERY_BYTES}.get(tool, MAX_JSON_BYTES)
+    raw = budget.read(source["input"], limit)
     engine, rules = source["engine_version"], source["rules_version"]
     if tool == "nuclei":
         return normalize_nuclei(import_nuclei(
@@ -178,6 +180,8 @@ def _import_source(source: dict, budget: _InputBudget, key: bytes) -> DetectorRe
         ))
     artifact_scope = parse_artifact_scope(scope, "artifact" if tool == "trivy" else "source")
     options = {"engine_version": engine, "rules_version": rules, "observed_at": source["observed_at"]}
+    if tool == "source-review":
+        return import_source_review(raw, artifact_scope, key, **options)
     if tool == "gitleaks":
         return import_gitleaks(raw, artifact_scope, key, scan_mode=source["gitleaks_mode"], **options)
     if tool in ("trivy-config", "checkov"):
