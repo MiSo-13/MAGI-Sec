@@ -95,7 +95,7 @@ def build_prompt(request: ReviewRequest, role: ParticipantRole, run_id: str) -> 
     return (instructions + context).encode("utf-8")
 
 
-def client_arguments(client: Client, model: str | None) -> list[str]:
+def client_arguments(client: Client, model: str | None, *, schema_json: str = VERDICT_SCHEMA_JSON) -> list[str]:
     if client is Client.CODEX:
         args = [
             "--no-daemon", "--ask-for-approval", "never", "exec", "--ephemeral",
@@ -115,7 +115,7 @@ def client_arguments(client: Client, model: str | None) -> list[str]:
         "--bare", "--print", "--tools", "", "--disallowedTools", "*",
         "--no-session-persistence", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
         "--setting-sources", "", "--disable-slash-commands", "--no-chrome",
-        "--max-turns", "2", "--output-format", "json", "--json-schema", VERDICT_SCHEMA_JSON,
+        "--max-turns", "2", "--output-format", "json", "--json-schema", schema_json,
     ]
     if model is not None:
         args.extend(["--model", model])
@@ -188,6 +188,15 @@ def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
             raise ValueError("duplicate response key")
         result[key] = value
     return result
+
+
+@dataclass(frozen=True, slots=True)
+class StructuredResult:
+    """Transport result, not a participant vote."""
+    state: AssessmentState
+    client_version: str | None = None
+    response: bytes | None = None
+    diagnostic: str | None = None
 
 
 class LocalCLIAdapter:
@@ -269,46 +278,52 @@ class LocalCLIAdapter:
         self, request: ReviewRequest, role: ParticipantRole, run_id: str,
         config: ParticipantConfig,
     ) -> SessionResult:
+        result = self.run_structured(build_prompt(request, role, run_id), config, schema_json=VERDICT_SCHEMA_JSON)
+        return SessionResult(result.state, result.client_version, result.response, result.diagnostic)
+
+    def run_structured(
+        self, prompt: bytes, config: ParticipantConfig, *, schema_json: str,
+    ) -> StructuredResult:
+        """Reuse the same tool-disabled transport for a bounded structured task."""
         if config.client is not self.client:
-            return SessionResult(AssessmentState.INVALID, diagnostic="client_mismatch")
+            return StructuredResult(AssessmentState.INVALID, diagnostic="client_mismatch")
         if not self.allow_provider_transfer:
-            return SessionResult(AssessmentState.UNAVAILABLE, diagnostic="transfer_not_authorized")
+            return StructuredResult(AssessmentState.UNAVAILABLE, diagnostic="transfer_not_authorized")
         if self.executable is None or self.launcher is None:
-            return SessionResult(AssessmentState.UNAVAILABLE, diagnostic="client_or_sandbox_unavailable")
+            return StructuredResult(AssessmentState.UNAVAILABLE, diagnostic="client_or_sandbox_unavailable")
         credentials = _credentials(self.client)
         if not credentials:
-            return SessionResult(AssessmentState.AUTH_FAILED, diagnostic="credential_missing")
+            return StructuredResult(AssessmentState.AUTH_FAILED, diagnostic="credential_missing")
+        if len(prompt) > MAX_INPUT_BYTES * 2 or _contains_credential(prompt, credentials):
+            return StructuredResult(AssessmentState.INVALID, diagnostic="prompt_limit_or_credential")
         if self._live_probe is None:
             # Live-mode probing shares the network only after transfer consent.
             # No user inputs or credentials are supplied to probes.
             self._live_probe = self.probe(live_network=True)
         probe = self._live_probe
         if self.deadline is not None and time.monotonic() >= self.deadline:
-            return SessionResult(AssessmentState.TIMEOUT, probe.client_version, diagnostic="batch_deadline")
+            return StructuredResult(AssessmentState.TIMEOUT, probe.client_version, diagnostic="batch_deadline")
         if not probe.ready:
-            return SessionResult(AssessmentState.UNAVAILABLE, probe.client_version, diagnostic=probe.diagnostic)
+            return StructuredResult(AssessmentState.UNAVAILABLE, probe.client_version, diagnostic=probe.diagnostic)
 
-        prompt = build_prompt(request, role, run_id)
-        if len(prompt) > MAX_INPUT_BYTES * 2:
-            return SessionResult(AssessmentState.INVALID, probe.client_version, diagnostic="prompt_limit")
         with tempfile.TemporaryDirectory(prefix="magi-schema-") as temporary:
             schema = Path(temporary) / "verdict-schema.json"
-            schema.write_text(VERDICT_SCHEMA_JSON, encoding="utf-8")
+            schema.write_text(schema_json, encoding="utf-8")
             result = self._invoke(
-                client_arguments(self.client, config.model), stdin=prompt,
+                client_arguments(self.client, config.model, schema_json=schema_json), stdin=prompt,
                 credentials=credentials, schema=schema if self.client is Client.CODEX else None,
                 live_network=True, timeout=self.timeout,
             )
         if result.error == "timeout":
-            return SessionResult(AssessmentState.TIMEOUT, probe.client_version, diagnostic="timeout")
+            return StructuredResult(AssessmentState.TIMEOUT, probe.client_version, diagnostic="timeout")
         if result.error == "output_limit":
-            return SessionResult(AssessmentState.INVALID, probe.client_version, diagnostic="output_limit")
+            return StructuredResult(AssessmentState.INVALID, probe.client_version, diagnostic="output_limit")
         if result.error or result.returncode != 0:
-            return SessionResult(AssessmentState.FAILED, probe.client_version, diagnostic="client_process_failed")
+            return StructuredResult(AssessmentState.FAILED, probe.client_version, diagnostic="client_process_failed")
         raw = result.stdout if self.client is Client.CODEX else _claude_verdict(result.stdout)
         if (
             raw is None or len(raw) > MAX_INPUT_BYTES
             or _contains_credential(raw, credentials)
         ):
-            return SessionResult(AssessmentState.INVALID, probe.client_version, diagnostic="invalid_client_output")
-        return SessionResult(AssessmentState.COMPLETED, probe.client_version, raw)
+            return StructuredResult(AssessmentState.INVALID, probe.client_version, diagnostic="invalid_client_output")
+        return StructuredResult(AssessmentState.COMPLETED, probe.client_version, raw)

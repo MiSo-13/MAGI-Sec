@@ -28,6 +28,7 @@ reports/
 evidence/
 artifacts/
 runs/
+.codegraph/
 *.log
 
 # Editor/OS

@@ -86,6 +86,16 @@ source-location anchoring on Linux, use the [private source snapshot workflow
 verification and bounded candidate positions. See the
 [source discovery guide (Korean)](docs/source-discovery.ko.md).
 
+**Optional graph-guided context:** [CodeGraph integration (Korean)](docs/codegraph.ko.md)
+uses a private copy of only explicitly approved snapshot files
+(`source-graph-stage`). Select precise ranges with `source-context`,
+preview the actual prompt size, and optionally run one tool-disabled
+Codex or Claude discovery session with `source-discover-run`. CodeGraph is
+not required, installed automatically or accessible to the isolated hosted
+session. Fewer source bytes can reduce prompt size; MAGI token/cost savings
+and live client compatibility have not yet been measured. Discovery remains
+separate from independent three-role review.
+
 Start with one existing authorized detector report using `assessment-prepare --tool …`, without writing plan JSON. The same sealed workflow supports all six scanner types and AI-proposed source candidates. See the [single-report example](docs/assessment-workflow.md#prepare-a-single-report-without-a-plan-file) and [project quickstart (Korean)](docs/project-quickstart.ko.md).
 
 Prepare multiple authorized scanner files and optional OSV comparisons in a single assessment plan. Generate per-candidate requests, collect independent local verdict files, and produce consolidated JSON or Markdown reports. Preparation and manual collection are offline. Optionally use `assessment-run` to preview and run selected candidates through the experimental isolated Codex/Claude adapters, with explicit transfer consent, session/time budgets and a consolidated report. See the [offline workflow](docs/assessment-workflow.md) and [hosted batch guide](docs/batch-review.md). Actual hosted compatibility is not yet verified.
