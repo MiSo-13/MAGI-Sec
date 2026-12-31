@@ -78,6 +78,8 @@ magi-sec run --request examples/manual-review/request.json --client codex --allo
 
 ## 통합 보안 평가 워크플로
 
+**처음 실제 프로젝트에 적용한다면:** [실사용 시작 가이드](docs/project-quickstart.ko.md)를 참고하세요. 기존 승인 범위와 보안 도구 결과 하나만 있으면 `assessment-prepare --tool …`로 별도의 계획 JSON 없이 통합 평가를 준비할 수 있습니다.
+
 `magi-sec assessment-prepare`로 여러 보안 도구의 승인된 결과를 하나의 계획에 등록하고 후보별 MAGI 리뷰 요청을 생성합니다. 독립 세션의 결과를 수집해 `magi-sec assessment-collect`로 JSON/Markdown 통합 보고서를 생성할 수 있습니다. 두 명령은 오프라인이며 스캐너·AI를 직접 실행하지 않습니다. [사용 방법 및 합성 예제](docs/assessment-workflow.md)
 
 자동 검토를 사용하려면 준비한 워크스페이스에서 전송 대상과 비용을 먼저 확인합니다.

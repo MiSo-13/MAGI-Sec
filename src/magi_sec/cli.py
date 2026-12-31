@@ -11,7 +11,8 @@ import sys
 
 from magi_sec.adapters.local_cli import LocalCLIAdapter
 from magi_sec.adapters.assessment_workspace import (
-    prepare_assessment, collect_assessment, load_prepared_assessment, render_assessment_markdown,
+    PLAN_SCHEMA, TOOLS, prepare_assessment, prepare_assessment_document, collect_assessment,
+    load_prepared_assessment, render_assessment_markdown,
 )
 from magi_sec.adapters.assessment_compare import compare_assessments, render_comparison_markdown
 from magi_sec.adapters.assessment_batch import (
@@ -294,7 +295,37 @@ def _advisory_check(args: argparse.Namespace) -> int:
 def _assessment_prepare(args: argparse.Namespace) -> int:
     try:
         key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
-        manifest = prepare_assessment(args.plan, args.output_dir, key)
+        direct_fields = (
+            "assessment_id", "round_id", "source_id", "max_candidates", "input", "scope",
+            "engine_version", "rules_version", "observed_at", "gitleaks_mode", "source_root",
+        )
+        if args.plan is not None:
+            if any(getattr(args, field) is not None for field in direct_fields):
+                raise DetectorInputError("--plan cannot be combined with direct source options")
+            manifest = prepare_assessment(args.plan, args.output_dir, key)
+        else:
+            required = ("assessment_id", "round_id", "input", "scope", "engine_version", "rules_version")
+            missing = [f"--{field.replace('_', '-')}" for field in required if getattr(args, field) is None]
+            if missing:
+                raise DetectorInputError("direct preparation requires " + ", ".join(missing))
+            source = {
+                "source_id": args.source_id if args.source_id is not None else args.tool,
+                "tool": args.tool,
+                "input": args.input, "scope": args.scope,
+                "engine_version": args.engine_version, "rules_version": args.rules_version,
+            }
+            for field in ("observed_at", "gitleaks_mode", "source_root"):
+                if getattr(args, field) is not None:
+                    source[field] = getattr(args, field)
+            plan = {
+                "schema_version": PLAN_SCHEMA,
+                "assessment_id": args.assessment_id, "round_id": args.round_id,
+                "sources": [source],
+            }
+            if args.max_candidates is not None:
+                plan["max_candidates"] = args.max_candidates
+            raw = json.dumps(plan, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
+            manifest = prepare_assessment_document(raw, Path.cwd(), args.output_dir, key)
     except DetectorInputError as exc:
         print(f"magi-sec: {exc}", file=sys.stderr)
         return 2
@@ -588,8 +619,22 @@ def main(argv: list[str] | None = None) -> int:
     advisory.add_argument("--round-id")
     advisory.set_defaults(handler=_advisory_check)
 
-    prepare = subparsers.add_parser("assessment-prepare", help="Prepare a sealed offline multi-detector review bundle.")
-    prepare.add_argument("--plan", required=True, type=Path)
+    prepare = subparsers.add_parser("assessment-prepare", help="Prepare a sealed offline assessment from one report or a multi-source plan.")
+    prepare_mode = prepare.add_mutually_exclusive_group(required=True)
+    prepare_mode.add_argument("--plan", type=Path, help="Existing multi-source assessment plan JSON.")
+    prepare_mode.add_argument("--tool", choices=TOOLS, help="Prepare one authorized detector report without a plan file.")
+    direct = prepare.add_argument_group("single-source options (with --tool only)")
+    direct.add_argument("--assessment-id")
+    direct.add_argument("--round-id")
+    direct.add_argument("--source-id", help="Defaults to the selected tool name.")
+    direct.add_argument("--input", help="Existing detector report; relative to the current directory.")
+    direct.add_argument("--scope", help="Existing approved scope JSON; relative to the current directory.")
+    direct.add_argument("--engine-version")
+    direct.add_argument("--rules-version")
+    direct.add_argument("--observed-at", help="Actual scan timestamp with timezone (required except for Nuclei).")
+    direct.add_argument("--gitleaks-mode", choices=("dir", "git"), help="Required only for Gitleaks.")
+    direct.add_argument("--source-root", help="Original approved absolute POSIX scan root (Trivy config/Checkov only).")
+    direct.add_argument("--max-candidates", type=int)
     prepare.add_argument("--output-dir", required=True, type=Path)
     prepare.set_defaults(handler=_assessment_prepare)
 
