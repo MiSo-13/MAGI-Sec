@@ -16,6 +16,9 @@ from magi_sec.adapters.assessment_workspace import (
 from magi_sec.adapters.assessment_batch import (
     DEFAULT_MAX_SESSIONS, DEFAULT_MAX_SECONDS, plan_batch, preview_batch, run_batch,
 )
+from magi_sec.adapters.benchmark_workspace import (
+    prepare_benchmark, evaluate_benchmark, render_benchmark_markdown,
+)
 from magi_sec.adapters.document_io import open_regular_document, read_document
 from magi_sec.adapters.iac_import import import_checkov, import_trivy_config
 from magi_sec.adapters.osv_advisory import (
@@ -351,6 +354,35 @@ def _assessment_run(args: argparse.Namespace) -> int:
     return 3 if report["has_warnings"] or report["execution"]["stop_reason"] != "NONE" else 0
 
 
+def _benchmark_prepare(args: argparse.Namespace) -> int:
+    try:
+        key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
+        manifest = prepare_benchmark(args.output_dir, key, args.round_id)
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError):
+        print("magi-sec: benchmark output directory unavailable", file=sys.stderr)
+        return 2
+    sys.stdout.write(json.dumps(manifest, ensure_ascii=True, indent=2) + "\n")
+    return 0
+
+
+def _benchmark_evaluate(args: argparse.Namespace) -> int:
+    try:
+        key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
+        report = evaluate_benchmark(args.run_dir, key)
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError, ValueError):
+        print("magi-sec: benchmark bundle missing or invalid", file=sys.stderr)
+        return 2
+    sys.stdout.write(render_benchmark_markdown(report) if args.format == "markdown"
+                     else json.dumps(report, ensure_ascii=True, indent=2) + "\n")
+    return 3 if report["has_warnings"] else 0
+
+
 def _timeout(value: str) -> int:
     try:
         result = int(value)
@@ -455,6 +487,15 @@ def main(argv: list[str] | None = None) -> int:
     collect.add_argument("--run-dir", required=True, type=Path)
     collect.add_argument("--format", choices=("json", "markdown"), default="json")
     collect.set_defaults(handler=_assessment_collect)
+
+    benchmark_prepare = subparsers.add_parser("benchmark-prepare", help="Prepare the fixed local security fixture corpus.")
+    benchmark_prepare.add_argument("--output-dir", required=True, type=Path)
+    benchmark_prepare.add_argument("--round-id", required=True)
+    benchmark_prepare.set_defaults(handler=_benchmark_prepare)
+    benchmark_evaluate = subparsers.add_parser("benchmark-evaluate", help="Recheck local fixtures and score independent verdicts.")
+    benchmark_evaluate.add_argument("--run-dir", required=True, type=Path)
+    benchmark_evaluate.add_argument("--format", choices=("json", "markdown"), default="json")
+    benchmark_evaluate.set_defaults(handler=_benchmark_evaluate)
 
     args = parser.parse_args(argv)
     return args.handler(args)

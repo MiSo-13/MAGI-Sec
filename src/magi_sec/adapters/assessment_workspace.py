@@ -17,7 +17,6 @@ import json
 import os
 from pathlib import Path
 import re
-import stat
 
 from magi_sec.application.detector_identity import DetectorInputError, fingerprint, safe_label
 from magi_sec.application.detector_report import DetectorReport, render_detector_report, render_detector_request
@@ -26,7 +25,10 @@ from magi_sec.domain.consensus import POLICY_VERSION
 from magi_sec.domain.models import AssessmentState, ConsensusDecision, FindingStatus, ParticipantRole
 
 from .artifact_scope import opaque_text, parse_artifact_scope
-from .document_io import open_regular_document, read_document
+from .document_io import (
+    open_regular_document, read_document, require_directory as _directory,
+    write_new_document as _write_new,
+)
 from .iac_import import import_checkov, import_trivy_config
 from .nuclei_import import MAX_FILE_BYTES, import_nuclei
 from .nuclei_scope import parse_scope
@@ -189,17 +191,6 @@ def _candidate_id(value: object) -> str:
     if not isinstance(value, str) or not _CANDIDATE.fullmatch(value):
         raise DetectorInputError("invalid assessment candidate ID")
     return value
-
-
-def _write_new(path: Path, raw: bytes) -> None:
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
-    with os.fdopen(fd, "wb") as stream:
-        stream.write(raw)
-
-
-def _directory(path: Path) -> None:
-    if not stat.S_ISDIR(path.lstat().st_mode):
-        raise ReviewInputError("assessment directory is not a regular directory")
 
 
 def prepare_assessment(plan_path: Path, destination: Path, key: bytes) -> dict:

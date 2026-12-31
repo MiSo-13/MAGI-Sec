@@ -31,3 +31,16 @@ def read_document(path: Path) -> bytes:
         raise ReviewInputError("input exceeds size limit")
     return data
 
+
+
+def write_new_document(path: Path, raw: bytes) -> None:
+    """Create a private regular file; never overwrite an existing path."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(raw)
+
+
+def require_directory(path: Path) -> None:
+    """Disallow symlink leaf directories in private local workspaces."""
+    if not stat.S_ISDIR(path.lstat().st_mode):
+        raise ReviewInputError("workspace path is not a regular directory")

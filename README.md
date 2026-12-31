@@ -77,6 +77,18 @@ These steps install the library and CLI and run regression tests. Try the [manua
 
 Prepare multiple authorized scanner files and optional OSV comparisons in a single assessment plan. Generate per-candidate requests, collect independent local verdict files, and produce consolidated JSON or Markdown reports. Preparation and manual collection are offline. Optionally use `assessment-run` to preview and run selected candidates through the experimental isolated Codex/Claude adapters, with explicit transfer consent, session/time budgets and a consolidated report. See the [offline workflow](docs/assessment-workflow.md) and [hosted batch guide](docs/batch-review.md). Actual hosted compatibility is not yet verified.
 
+## Local security-policy benchmark
+
+Use `benchmark-prepare` and `benchmark-evaluate` to execute the fixed in-process
+API-policy corpus and score independent review verdicts. Six policy-violating
+cases and six policy-satisfying controls exercise principal, account status,
+ownership, tenant, administrator and download-cache boundaries. It compares
+initial majority and evidence-aware consensus using separately counted
+unresolved decisions, precision, recall and decision coverage. No network,
+real credentials or external providers are used by these commands. See the
+[local benchmark guide](docs/local-benchmark.md); framework-level and actual
+AI/scanner accuracy remain unverified.
+
 ## Import existing security scanner results
 
 The shared `magi-sec scan-import` command imports Nuclei (DAST), Semgrep

@@ -9,7 +9,7 @@ The first implementation is a deterministic, provider-neutral Python library for
 - `EvidenceRecord`: a reference to a redacted artifact, candidate/scope/round identity, direction, source, method, timestamp, validation status, reproducibility, optional source version.
 - `VerificationCoverage`: candidate/round-specific required checks with trusted outcomes. Empty coverage is not complete; denied or unavailable checks are not executed checks.
 
-**Trust boundary:** the core accepts typed, trusted records from the application layer. A future validator must independently verify evidence and authorize/check coverage. No model-provided claim of `VALIDATED`, reproducibility or completed coverage may be used as authoritative input. A scanner match is an observation until separately validated. The core does not enforce session independence, redact raw input, inspect the provenance reference, or calculate severity. Do not supply raw secrets or sensitive artifacts.
+**Trust boundary:** the core accepts typed, trusted records from the application layer. A verifier must independently verify evidence and authorize/check coverage. The [fixed local benchmark](local-benchmark.md) implements a narrow verification boundary for built-in synthetic API-policy fixtures only; normal detector and hosted review inputs still cannot attest validation. No model-provided claim of `VALIDATED`, reproducibility or completed coverage may be used as authoritative input. A scanner match is an observation until separately validated. The core does not enforce session independence, redact raw input, inspect the provenance reference, or calculate severity. Do not supply raw secrets or sensitive artifacts.
 
 ## Decision precedence
 
