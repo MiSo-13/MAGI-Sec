@@ -6,7 +6,7 @@
 
 MAGI-Sec aims to help developers and security teams identify, evaluate, and verify security findings by combining three independent perspectives. Instead of treating an AI-generated claim as a confirmed vulnerability, it combines independent judgments, verifiable evidence, and a reproducible consensus policy.
 
-> **Development status:** Deterministic consensus core, portable review skill, offline verdict collector, experimental isolated CLI adapters and offline Nuclei, Semgrep, Trivy, Gitleaks and Checkov detector importers implemented (including Trivy config). [Manual review quickstart](docs/manual-review.md) · [Consensus policy](docs/consensus.md). Offline OSV advisory comparison for Trivy candidates is implemented. Live hosted client verification, authoritative CVE applicability and live scanner execution remain release gates. See [automated review](docs/automated-review.md) for the experimental Linux runner and [multi-detector evidence import](docs/scanner-import.md) for the offline detector workflow.
+> **Development status:** Deterministic consensus core, portable review skill, offline verdict collector, experimental isolated CLI adapters and offline Nuclei, Semgrep, Trivy, Gitleaks and Checkov detector importers implemented (including Trivy config). [Manual review quickstart](docs/manual-review.md) · [Consensus policy](docs/consensus.md). Offline OSV advisory comparison for Trivy candidates and a sealed multi-source assessment workspace are implemented. Live hosted client verification, authoritative CVE applicability and live scanner execution remain release gates. See [automated review](docs/automated-review.md) for the experimental Linux runner and [multi-detector evidence import](docs/scanner-import.md) for the offline detector workflow.
 
 ## The MAGI approach
 
@@ -72,6 +72,10 @@ python -m unittest discover -s tests -v
 On Windows PowerShell, activate the environment with `.venv\\Scripts\\Activate.ps1`.
 
 These steps install the library and CLI and run regression tests. Try the [manual review quickstart](docs/manual-review.md) to install the shared skill or collect three local verdicts. No scanner or provider API configuration is required for this workflow. For the optional hosted execution mode, see [automated review](docs/automated-review.md).
+
+## Integrated offline assessment
+
+Prepare multiple authorized scanner files and optional OSV comparisons in a single assessment plan. Generate per-candidate requests, collect independent local verdict files, and produce consolidated JSON or Markdown reports. No scanner or AI is launched by these commands. See the [integrated workflow and example](docs/assessment-workflow.md).
 
 ## Import existing security scanner results
 

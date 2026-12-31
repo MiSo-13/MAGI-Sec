@@ -1,0 +1,477 @@
+"""Bounded, offline multi-source assessment workspace.
+
+Only explicit operator-provided local reports are read. Scanner data and
+participant responses cannot launch tools or attest validation. The workspace
+seal binds prepared inputs to the request inventory, not to scanner truth.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import asdict
+import hashlib
+import hmac
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import re
+import stat
+
+from magi_sec.application.detector_identity import DetectorInputError, fingerprint, safe_label
+from magi_sec.application.detector_report import DetectorReport, render_detector_report, render_detector_request
+from magi_sec.application.review import MAX_INPUT_BYTES, ReviewInputError, collect_review, decode_object, parse_request
+from magi_sec.domain.consensus import POLICY_VERSION
+from magi_sec.domain.models import AssessmentState, FindingStatus, ParticipantRole
+
+from .artifact_scope import opaque_text, parse_artifact_scope
+from .document_io import open_regular_document, read_document
+from .iac_import import import_checkov, import_trivy_config
+from .nuclei_import import MAX_FILE_BYTES, import_nuclei
+from .nuclei_scope import parse_scope
+from .osv_advisory import MAX_ADVISORY_BYTES, compare_advisories, render_advisory_request
+from .scanner_import import MAX_JSON_BYTES, _decode_json, import_gitleaks, import_semgrep, import_trivy, normalize_nuclei
+
+PLAN_SCHEMA = "magi-assessment-plan/1"
+MANIFEST_SCHEMA = "magi-assessment-manifest/1"
+REPORT_SCHEMA = "magi-assessment-report/1"
+MAX_SOURCES = 16
+DEFAULT_CANDIDATE_LIMIT = 256
+MAX_CANDIDATES = 1000
+MAX_TOTAL_INPUT = 128 * 1024 * 1024
+MAX_TOTAL_ARTIFACTS = 64 * 1024 * 1024
+MAX_MANIFEST = 2 * 1024 * 1024
+MAX_ARTIFACT = 16 * 1024 * 1024
+TOOLS = ("nuclei", "semgrep", "trivy", "gitleaks", "trivy-config", "checkov")
+_CANDIDATE = re.compile(r"(?:nuclei|semgrep|trivy|gitleaks|trivy-config|checkov)-[0-9a-f]{64}")
+_DIGEST = re.compile(r"[0-9a-f]{64}")
+
+
+class AssessmentLimitError(DetectorInputError):
+    """Assessment-wide budget exceeded; no usable bundle should be emitted."""
+
+
+def _canonical(data: object) -> bytes:
+    return json.dumps(data, ensure_ascii=True, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+
+
+def _pretty(data: object) -> bytes:
+    return (json.dumps(data, ensure_ascii=True, indent=2) + "\n").encode("ascii")
+
+
+def _digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _keyed(key: bytes, domain: bytes, raw: bytes) -> str:
+    if not isinstance(key, bytes) or len(key) != 32:
+        raise DetectorInputError("invalid assessment fingerprint key")
+    digest = hmac.new(key, domain + b"\0", hashlib.sha256)
+    digest.update(raw)
+    return digest.hexdigest()
+
+
+def _read_bounded(path: Path, limit: int) -> bytes:
+    with open_regular_document(path) as stream:
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ReviewInputError("assessment document size limit exceeded")
+    return raw
+
+
+class _InputBudget:
+    def __init__(self) -> None:
+        self.used = 0
+
+    def read(self, path: Path, limit: int) -> bytes:
+        with open_regular_document(path) as stream:
+            raw = stream.read(min(limit, MAX_TOTAL_INPUT - self.used) + 1)
+        self.used += len(raw)
+        if self.used > MAX_TOTAL_INPUT:
+            raise AssessmentLimitError("assessment input budget exceeded")
+        if len(raw) > limit:
+            raise DetectorInputError("assessment source size limit exceeded")
+        return raw
+
+
+def _operator_path(value: object, parent: Path) -> Path:
+    # A plan is operator configuration. Relative references use its directory;
+    # no implicit search, globbing, environment expansion or parent traversal.
+    path = Path(opaque_text(value))
+    if ".." in path.parts or str(path) == ".":
+        raise DetectorInputError("invalid assessment input path")
+    return path if path.is_absolute() else parent / path
+
+
+def _fields(obj: object, required: set[str], optional: set[str] | None = None) -> dict:
+    if not isinstance(obj, dict) or not required <= obj.keys() or not obj.keys() <= required | (optional or set()):
+        raise DetectorInputError("invalid assessment plan fields")
+    return obj
+
+
+def _parse_plan(raw: bytes, parent: Path) -> tuple[dict, list[dict]]:
+    plan = _fields(decode_object(raw), {"schema_version", "assessment_id", "round_id", "sources"},
+                   {"max_candidates"})
+    if plan["schema_version"] != PLAN_SCHEMA:
+        raise DetectorInputError("unsupported assessment plan schema")
+    safe_label(plan["assessment_id"])
+    safe_label(plan["round_id"])
+    limit = plan.get("max_candidates", DEFAULT_CANDIDATE_LIMIT)
+    if type(limit) is not int or not 1 <= limit <= MAX_CANDIDATES:
+        raise DetectorInputError("invalid assessment candidate budget")
+    sources = plan["sources"]
+    if not isinstance(sources, list) or not 1 <= len(sources) <= MAX_SOURCES:
+        raise DetectorInputError("invalid number of assessment sources")
+    parsed, ids = [], set()
+    for source in sources:
+        item = dict(_fields(source, {"source_id", "tool", "input", "scope", "engine_version", "rules_version"},
+                            {"observed_at", "gitleaks_mode", "source_root", "advisory"}))
+        ident = safe_label(item["source_id"])
+        if ident.casefold() in ids:
+            raise DetectorInputError("duplicate assessment source ID")
+        ids.add(ident.casefold())
+        tool = item["tool"]
+        if tool not in TOOLS:
+            raise DetectorInputError("unsupported assessment detector")
+        if ((tool != "nuclei") != ("observed_at" in item)
+                or (tool == "gitleaks") != ("gitleaks_mode" in item)
+                or (tool in ("trivy-config", "checkov")) != ("source_root" in item)
+                or ("advisory" in item and tool != "trivy")):
+            raise DetectorInputError("invalid detector-specific assessment options")
+        safe_label(item["engine_version"])
+        safe_label(item["rules_version"])
+        if "observed_at" in item:
+            opaque_text(item["observed_at"], maximum=64)
+        if item.get("gitleaks_mode") not in (None, "dir", "git") or (
+            tool == "gitleaks" and item["gitleaks_mode"] is None
+        ):
+            raise DetectorInputError("invalid assessment Gitleaks mode")
+        if "source_root" in item:
+            opaque_text(item["source_root"])
+        item["input"] = _operator_path(item["input"], parent)
+        item["scope"] = _operator_path(item["scope"], parent)
+        if "advisory" in item:
+            advisory = dict(_fields(item["advisory"], {"input", "retrieved_at", "evaluated_at"}, {"max_age_days"}))
+            advisory["input"] = _operator_path(advisory["input"], parent)
+            for label in ("retrieved_at", "evaluated_at"):
+                opaque_text(advisory[label], maximum=64)
+            age = advisory.get("max_age_days", 7)
+            if type(age) is not int or not 1 <= age <= 365:
+                raise DetectorInputError("invalid assessment advisory age")
+            advisory["max_age_days"] = age
+            item["advisory"] = advisory
+        parsed.append(item)
+    return plan, parsed
+
+
+def _import_source(source: dict, budget: _InputBudget, key: bytes) -> DetectorReport:
+    tool = source["tool"]
+    scope = budget.read(source["scope"], MAX_INPUT_BYTES)
+    raw = budget.read(source["input"], MAX_FILE_BYTES if tool == "nuclei" else MAX_JSON_BYTES)
+    engine, rules = source["engine_version"], source["rules_version"]
+    if tool == "nuclei":
+        return normalize_nuclei(import_nuclei(
+            BytesIO(raw), parse_scope(scope), key, engine_version=engine, template_version=rules,
+        ))
+    artifact_scope = parse_artifact_scope(scope, "artifact" if tool == "trivy" else "source")
+    options = {"engine_version": engine, "rules_version": rules, "observed_at": source["observed_at"]}
+    if tool == "gitleaks":
+        return import_gitleaks(raw, artifact_scope, key, scan_mode=source["gitleaks_mode"], **options)
+    if tool in ("trivy-config", "checkov"):
+        importer = import_trivy_config if tool == "trivy-config" else import_checkov
+        return importer(raw, artifact_scope, key, source_root=source["source_root"], **options)
+    importer = import_semgrep if tool == "semgrep" else import_trivy
+    return importer(raw, artifact_scope, key, **options)
+
+
+def _candidate_id(value: object) -> str:
+    if not isinstance(value, str) or not _CANDIDATE.fullmatch(value):
+        raise DetectorInputError("invalid assessment candidate ID")
+    return value
+
+
+def _write_new(path: Path, raw: bytes) -> None:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(raw)
+
+
+def _directory(path: Path) -> None:
+    if not stat.S_ISDIR(path.lstat().st_mode):
+        raise ReviewInputError("assessment directory is not a regular directory")
+
+
+def prepare_assessment(plan_path: Path, destination: Path, key: bytes) -> dict:
+    """Import authorized local sources and create a new sealed review bundle."""
+    plan_raw = read_document(plan_path)
+    plan, sources = _parse_plan(plan_raw, plan_path.parent)
+    plan_digest = _keyed(key, b"assessment-plan/1", plan_raw)
+    # Do not overwrite or follow an existing destination, even if empty.
+    if os.path.lexists(destination):
+        raise DetectorInputError("assessment output directory already exists")
+    budget = _InputBudget()
+    limit = plan.get("max_candidates", DEFAULT_CANDIDATE_LIMIT)
+    artifacts: dict[str, bytes] = {}
+    artifact_bytes = 0
+    entries, requests, seen = [], [], set()
+
+    def retain(path: str, raw: bytes) -> str:
+        nonlocal artifact_bytes
+        artifact_bytes += len(raw)
+        if len(raw) > MAX_ARTIFACT or artifact_bytes > MAX_TOTAL_ARTIFACTS:
+            raise AssessmentLimitError("assessment output budget exceeded")
+        artifacts[path] = raw
+        return _digest(raw)
+
+    for source in sources:
+        ident, tool = source["source_id"], source["tool"]
+        entry = {"source_id": ident, "tool": tool, "state": "FAILED", "candidate_count": 0,
+                 "advisory_state": "NOT_REQUESTED"}
+        if "advisory" in source:
+            entry["advisory_state"] = "NOT_RUN"
+        entries.append(entry)
+        try:
+            report = _import_source(source, budget, key)
+        except AssessmentLimitError:
+            raise
+        except FileNotFoundError:
+            entry["reason"] = "source_file_missing"
+            continue
+        except OSError:
+            entry["reason"] = "source_io_failure"
+            continue
+        except (ReviewInputError, DetectorInputError):
+            entry["reason"] = "source_input_invalid"
+            continue
+        except Exception:
+            # Isolate an unexpected adapter failure; never echo its exception,
+            # which may contain a private path, source snippet or credential.
+            entry["reason"] = "source_adapter_failure"
+            continue
+        if len(requests) + len(report.candidates) > limit:
+            raise AssessmentLimitError("assessment candidate budget exceeded; reduce sources or raise max_candidates")
+        ids = {_candidate_id(candidate.candidate_id) for candidate in report.candidates}
+        if len(ids) != len(report.candidates) or seen & ids:
+            raise DetectorInputError("duplicate candidate across assessment sources; use one report per candidate")
+        seen.update(ids)
+        entry.update(
+            state="IMPORTED_WITH_WARNINGS" if report.has_warnings else "IMPORTED",
+            scope_id=report.scope_id, authorization_ref=report.authorization_ref,
+            candidate_count=len(report.candidates), counts=report.counts,
+            report_sha256=retain(f"sources/{ident}.json", render_detector_report(report).encode("ascii")),
+        )
+        comparison = None
+        if "advisory" in source:
+            advisory = source["advisory"]
+            try:
+                comparison = compare_advisories(
+                    report, budget.read(advisory["input"], MAX_ADVISORY_BYTES),
+                    retrieved_at=advisory["retrieved_at"], evaluated_at=advisory["evaluated_at"],
+                    max_age_days=advisory["max_age_days"],
+                )
+            except AssessmentLimitError:
+                raise
+            except (OSError, ReviewInputError, DetectorInputError) as exc:
+                entry["advisory_state"] = "FAILED"
+                entry["advisory_reason"] = (
+                    "advisory_file_missing" if isinstance(exc, FileNotFoundError) else
+                    "advisory_io_failure" if isinstance(exc, OSError) else "advisory_input_invalid"
+                )
+                entry["state"] = "IMPORTED_WITH_WARNINGS"
+            except Exception:
+                entry["advisory_state"] = "FAILED"
+                entry["advisory_reason"] = "advisory_adapter_failure"
+                entry["state"] = "IMPORTED_WITH_WARNINGS"
+            else:
+                incomplete = comparison["snapshot_stale"] or comparison["response_partial"]
+                entry["advisory_state"] = "IMPORTED_WITH_WARNINGS" if incomplete else "IMPORTED"
+                if incomplete:
+                    entry["state"] = "IMPORTED_WITH_WARNINGS"
+                entry["advisory_sha256"] = retain(f"advisories/{ident}.json", _pretty(comparison))
+                entry["advisory_counts"] = comparison["counts"]
+        for candidate in report.candidates:
+            candidate_id = candidate.candidate_id
+            text = (render_advisory_request(report, comparison, candidate_id, plan["round_id"], key)
+                    if comparison is not None else render_detector_request(report, candidate_id, plan["round_id"]))
+            raw = text.encode("ascii")
+            if len(raw) > MAX_INPUT_BYTES:
+                raise AssessmentLimitError("assessment review request limit exceeded")
+            requests.append({
+                "candidate_id": candidate_id, "scope_id": report.scope_id, "source_id": ident,
+                "request_sha256": retain(f"requests/{candidate_id}.json", raw),
+            })
+
+    manifest = {
+        "schema_version": MANIFEST_SCHEMA, "assessment_id": plan["assessment_id"],
+        "round_id": plan["round_id"], "policy_version": POLICY_VERSION,
+        "plan_hmac_sha256": plan_digest, "max_candidates": limit,
+        "coverage": "NOT_ATTESTED", "provenance_verified": False,
+        "has_warnings": any(entry["state"] != "IMPORTED" for entry in entries),
+        "sources": entries, "requests": sorted(requests, key=lambda item: item["candidate_id"]),
+    }
+    manifest["manifest_hmac_sha256"] = _keyed(key, b"assessment-manifest/1", _canonical(manifest))
+    encoded = _pretty(manifest)
+    if len(encoded) > MAX_MANIFEST:
+        raise AssessmentLimitError("assessment manifest size limit exceeded")
+    destination.mkdir(mode=0o700, parents=False, exist_ok=False)
+    for name in ("sources", "advisories", "requests", "verdicts"):
+        (destination / name).mkdir(mode=0o700)
+    for role in ParticipantRole:
+        (destination / "verdicts" / role.value).mkdir(mode=0o700)
+    for name, raw in artifacts.items():
+        _write_new(destination / name, raw)
+    # Publish the seal only after all prepared artifacts are written.
+    _write_new(destination / "manifest.json", encoded)
+    return manifest
+
+
+def _verify_digest(path: Path, expected: object, limit: int) -> bytes:
+    if not isinstance(expected, str) or not _DIGEST.fullmatch(expected):
+        raise DetectorInputError("invalid assessment artifact digest")
+    raw = _read_bounded(path, limit)
+    if not hmac.compare_digest(_digest(raw), expected):
+        raise DetectorInputError("prepared assessment artifact changed")
+    return raw
+
+
+def _load_manifest(directory: Path, key: bytes) -> dict:
+    _directory(directory)
+    data = _decode_json(_read_bounded(directory / "manifest.json", MAX_MANIFEST))
+    if not isinstance(data, dict) or data.get("schema_version") != MANIFEST_SCHEMA:
+        raise DetectorInputError("unsupported assessment manifest")
+    seal = data.pop("manifest_hmac_sha256", None)
+    if not isinstance(seal, str) or not _DIGEST.fullmatch(seal) or not hmac.compare_digest(
+        seal, _keyed(key, b"assessment-manifest/1", _canonical(data))
+    ):
+        raise DetectorInputError("assessment manifest seal mismatch")
+    data["manifest_hmac_sha256"] = seal
+    if data.get("policy_version") != POLICY_VERSION:
+        raise DetectorInputError("assessment consensus policy version changed; prepare a new bundle")
+    safe_label(data.get("assessment_id"))
+    safe_label(data.get("round_id"))
+    if not isinstance(data.get("sources"), list) or not 1 <= len(data["sources"]) <= MAX_SOURCES:
+        raise DetectorInputError("invalid assessment sources")
+    if not isinstance(data.get("requests"), list) or len(data["requests"]) > MAX_CANDIDATES:
+        raise DetectorInputError("invalid assessment requests")
+    return data
+
+
+def collect_assessment(directory: Path, key: bytes) -> dict:
+    """Verify prepared artifacts, then collect independent local verdict files."""
+    manifest = _load_manifest(directory, key)
+    for name in ("sources", "advisories", "requests", "verdicts"):
+        _directory(directory / name)
+    for role in ParticipantRole:
+        _directory(directory / "verdicts" / role.value)
+
+    # Verify the sealed inventory before collecting any verdict. No editable
+    # normalized scanner report or decision JSON may confer a verdict.
+    sources = {}
+    for entry in manifest["sources"]:
+        ident = safe_label(entry.get("source_id"))
+        if ident in sources:
+            raise DetectorInputError("duplicate sealed source ID")
+        sources[ident] = entry
+        if "report_sha256" in entry:
+            _verify_digest(directory / "sources" / f"{ident}.json", entry["report_sha256"], MAX_ARTIFACT)
+        if "advisory_sha256" in entry:
+            _verify_digest(directory / "advisories" / f"{ident}.json", entry["advisory_sha256"], MAX_ARTIFACT)
+    prepared = []
+    seen = set()
+    source_counts: Counter = Counter()
+    for entry in manifest["requests"]:
+        ident = _candidate_id(entry.get("candidate_id"))
+        source_id = safe_label(entry.get("source_id"))
+        raw = _verify_digest(directory / "requests" / f"{ident}.json", entry.get("request_sha256"), MAX_INPUT_BYTES)
+        request = parse_request(raw)
+        if (ident in seen or source_id not in sources or request.candidate.candidate_id != ident
+                or request.round_id != manifest["round_id"] or request.candidate.scope_id != entry.get("scope_id")
+                or request.candidate.scope_id != sources[source_id].get("scope_id")):
+            raise DetectorInputError("assessment request identity mismatch")
+        seen.add(ident)
+        source_counts[source_id] += 1
+        prepared.append((source_id, request))
+    if any(source_counts[ident] != entry["candidate_count"] for ident, entry in sources.items()):
+        raise DetectorInputError("assessment request count mismatch")
+
+    findings, states, statuses = [], Counter(), Counter()
+    response_budget = _InputBudget()
+    for source_id, request in prepared:
+        ident = request.candidate.candidate_id
+        responses, response_digests = {}, {}
+        for role in ParticipantRole:
+            path = directory / "verdicts" / role.value / f"{ident}.json"
+            try:
+                raw = response_budget.read(path, MAX_INPUT_BYTES)
+            except AssessmentLimitError:
+                raise
+            except FileNotFoundError:
+                responses[role] = AssessmentState.UNAVAILABLE
+            except (ReviewInputError, DetectorInputError):
+                responses[role] = AssessmentState.INVALID
+            except OSError:
+                responses[role] = AssessmentState.FAILED
+            else:
+                responses[role] = raw
+                response_digests[role] = _keyed(key, b"assessment-verdict/1", raw)
+        decision = collect_review(request, responses)
+        statuses[decision.status.value] += 1
+        participants = []
+        for assessment in decision.assessments:
+            states[assessment.state.value] += 1
+            participants.append({
+                "role": assessment.role.value, "state": assessment.state.value,
+                "verdict": assessment.verdict.value if assessment.verdict is not None else None,
+                "run_id_hmac_sha256": fingerprint(key, "assessment-run/1", ident, assessment.run_id),
+                "response_hmac_sha256": response_digests.get(assessment.role),
+                "evidence_ids": assessment.evidence_ids,
+            })
+        # Preserve vote direction, state and references, but not free text,
+        # claimed providers/models, or raw run IDs from untrusted verdicts.
+        findings.append({
+            "candidate_id": ident, "scope_id": request.candidate.scope_id, "source_id": source_id,
+            "asset": request.candidate.asset, "weakness": request.candidate.weakness,
+            "status": decision.status.value, "reason": decision.reason.value, "votes": asdict(decision.votes),
+            "participants": participants, "coverage_complete": decision.coverage.complete,
+            "evidence_ids": [item.evidence_id for item in request.observations],
+            "evidence_validation": "UNVALIDATED",
+        })
+    incomplete = states[AssessmentState.COMPLETED.value] != len(prepared) * len(ParticipantRole)
+    return {
+        "schema_version": REPORT_SCHEMA, "assessment_id": manifest["assessment_id"],
+        "round_id": manifest["round_id"], "manifest_hmac_sha256": manifest["manifest_hmac_sha256"],
+        "policy_version": POLICY_VERSION, "session_isolation": "not_attested",
+        "coverage": "NOT_ATTESTED", "provenance_verified": False,
+        "has_warnings": manifest["has_warnings"] or incomplete,
+        "counts": {
+            "sources": len(sources), "sources_failed": sum(e["state"] == "FAILED" for e in sources.values()),
+            "sources_with_warnings": sum(e["state"] == "IMPORTED_WITH_WARNINGS" for e in sources.values()),
+            "candidates": len(prepared), "expected_participant_results": len(prepared) * len(ParticipantRole),
+            "finding_statuses": {status.value: statuses[status.value] for status in FindingStatus},
+            "participant_states": {state.value: states[state.value] for state in AssessmentState},
+        },
+        "sources": manifest["sources"], "findings": findings,
+    }
+
+
+def render_assessment_markdown(report: dict) -> str:
+    """Operator-facing summary built from enums and generated IDs, not prose."""
+    counts = report["counts"]
+    lines = [
+        f"# MAGI assessment: `{report['assessment_id']}`",
+        "", f"Round: `{report['round_id']}` · Policy: `{report['policy_version']}`",
+        "", "**Coverage NOT_ATTESTED. Scanner and participant inputs are unvalidated; no safety verdict.**",
+        "", f"Sources: {counts['sources']} · Failed: {counts['sources_failed']} · With warnings: {counts['sources_with_warnings']}",
+        f"Candidates: {counts['candidates']} · Expected participant results: {counts['expected_participant_results']}",
+        "", "## Finding counts", "", "| Status | Count |", "| --- | ---: |",
+    ]
+    lines.extend(f"| {status} | {count} |" for status, count in counts["finding_statuses"].items())
+    lines.extend(["", "## Participant results", "", "| State | Count |", "| --- | ---: |"])
+    lines.extend(f"| {state} | {count} |" for state, count in counts["participant_states"].items())
+    lines.extend(["", "## Sources", "", "| Source | Detector | Import | Advisory | Candidates |", "| --- | --- | --- | --- | ---: |"])
+    lines.extend(f"| `{s['source_id']}` | {s['tool']} | {s['state']} | {s['advisory_state']} | {s['candidate_count']} |" for s in report["sources"])
+    lines.extend(["", "## Findings", "", "| Candidate | Source | Status | Reason |", "| --- | --- | --- | --- |"])
+    lines.extend(f"| `{f['candidate_id']}` | `{f['source_id']}` | {f['status']} | {f['reason']} |" for f in report["findings"])
+    if not report["findings"]:
+        lines.append("| (none) | — | — | No candidate coverage attested |")
+    return "\n".join(lines) + "\n"
