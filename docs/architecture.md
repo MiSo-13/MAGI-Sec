@@ -71,6 +71,20 @@ The implemented [versioned policy](consensus.md) defines precedence explicitly a
 - Do not run destructive operations or target production by default. First integration tests must use isolated synthetic fixtures and local mock providers.
 - Reports preserve auditability without retaining secrets, sensitive raw response bodies or unnecessary PII.
 
+## Fixed local fixture evidence and evaluation boundary
+
+The [local benchmark](local-benchmark.md) is a separate, versioned, fixed
+in-process corpus. It verifies its sealed prepared requests before running
+the same installed fixture cases twice with fresh synthetic identity context,
+then compares an authorized baseline and the observed policy boundary.
+A repeatable matching oracle may construct validated evidence and coverage
+only for the dedicated synthetic scope. Failed or drifting oracles cannot
+attest coverage and are excluded from the evaluation matrices. No data-driven
+target, program execution or model claim can extend this authority.
+The unchanged consensus engine receives those typed records and the
+independently collected verdicts. Metrics distinguish initial majority,
+verified consensus, explicit incorrect decisions and unresolved cases.
+
 ## Outputs and evaluation
 
 Plan a versioned JSON finding/report schema, Markdown reports and later SARIF export. Measure detection and false-positive rates, abstention/coverage, evidence correctness and agreement; evaluate against a labeled synthetic corpus including secure cases. Run deterministic consensus tests separately from nondeterministic model evaluations.

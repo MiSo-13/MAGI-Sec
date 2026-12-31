@@ -89,6 +89,24 @@ magi-sec assessment-run --run-dir runs/synthetic-assessment --all-candidates \
 
 전송 검토 후 `--dry-run` 대신 `--allow-provider-transfer`를 지정하면 독립 세션을 실행하고 통합 보고서를 출력합니다. 전체 대신 `--candidate 후보ID`를 반복해 선택할 수 있습니다. 세션 수와 전체 실행 시간을 제한하지만 API 요청 수나 요금 한도를 보장하지 않습니다. Linux 격리 환경 및 선택한 제공자의 API 인증이 필요하며 실제 호스티드 호환성은 아직 검증되지 않았습니다. [일괄 리뷰 가이드](docs/batch-review.md)
 
+## 로컬 보안 검증 및 평가 벤치마크
+
+고정된 합성 API의 정책 위반 6개와 정상 대조군 6개를 각각 두 번 실행해
+인증 주체, 계정 상태, 객체 소유권, 테넌트 분리, 관리자 권한, 다운로드
+캐시 정책의 실제 동작을 검증합니다. 독립 판정 결과와 검증 증거를 비교해
+초기 다수결 및 증거 기반 합의의 정밀도·재현율·오탐·미탐·판정 보류를
+측정합니다.
+
+```bash
+magi-sec benchmark-prepare --output-dir runs/local-benchmark --round-id round-01
+magi-sec benchmark-evaluate --run-dir runs/local-benchmark --format markdown
+```
+
+준비·평가 명령은 외부 네트워크나 AI를 실행하지 않습니다. 모델 판정 파일은
+별도 독립 세션에서 작성한 뒤 평가할 수 있습니다. 현재 검증 범위는
+내장 합성 API뿐이며 Spring/Django의 실제 프레임워크 동작이나 운영 시스템,
+AI 자체의 탐지 정확도를 증명하지 않습니다. [벤치마크 사용 방법](docs/local-benchmark.md)
+
 ## 다양한 보안 도구의 기존 점검 결과 가져오기
 
 `magi-sec scan-import`는 아래 도구의 승인된 결과를 공통 보고서와 MAGI 리뷰 요청으로 변환합니다.
