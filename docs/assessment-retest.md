@@ -63,7 +63,7 @@ well; a review-status change never closes the finding automatically.
 | NEWLY_OBSERVED | A candidate exists only in the current inventory with matching declared source context |
 | PERSISTING_CANDIDATE | The same exact keyed candidate ID exists in both reports under the same source identity; scanner context changes may still be flagged |
 | NOT_REOBSERVED | A previous candidate is absent from the current inventory with matching declared source context; remediation **not verified** |
-| COMPARISON_UNAVAILABLE | Missing/failed/warning source, changed scope/tool/engine/rules, non-advancing scan time or changed source alias prevents a comparable inventory conclusion |
+| COMPARISON_UNAVAILABLE | Missing/failed/warning source, changed scope/tool/engine/rules/source selection, non-advancing scan time or changed source alias prevents a comparable inventory conclusion |
 
 All rows preserve observed presence, the separate baseline/current source,
 asset alias, weakness label, review status (when present), reviewer completeness,
@@ -87,6 +87,13 @@ conclusion. `observation_order` is derived from declared times; Nuclei JSONL
 has no scan-level time in the current report contract, so the comparison
 marks `UNKNOWN` and warns even with matching declarations. Candidate history
 is only relative to the supplied snapshots, not verified chronology.
+Anchored source-review contexts also retain keyed snapshot and file-selection
+fingerprints. Changed file bytes with identical selection are expected during
+retests; the changed snapshot digest is reported rather than invalidating an
+exact candidate identity. A changed file selection, including switching
+between anchored and unanchored input, prevents comparable absence/new
+claims (`SOURCE_SELECTION_CHANGED`). Neither digest attests execution or
+remediation. See the [source snapshot workflow](source-snapshot.ko.md).
 `same_input_bytes` warns when the original report input fingerprints match:
 identical bytes might be a legitimate repeat or a replay, not proof that a
 retest took place. `coverage` is always NOT_ATTESTED.

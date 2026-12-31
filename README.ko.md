@@ -80,6 +80,8 @@ magi-sec run --request examples/manual-review/request.json --client codex --allo
 
 **AI 소스 직접 탐색 (실험적):** 별도 `magi-discover` 스킬을 Codex 또는 Claude Code에 설치하고 승인된 로컬 소스를 읽기 전용으로 검토한 결과를 `assessment-prepare --tool source-review`로 연결할 수 있습니다. 탐색 결과는 미검증 후보일 뿐 독립 투표가 아니며, 별도의 세 리뷰 세션이 필요합니다. [AI 소스 탐색 가이드](docs/source-discovery.ko.md)
 
+**소스 위치 확인:** Linux의 `source-snapshot`으로 승인된 파일만 기록한 뒤 `assessment-prepare --source-snapshot … --snapshot-root …`로 현재 소스 바이트와 후보 위치를 확인할 수 있습니다. [소스 스냅샷 가이드](docs/source-snapshot.ko.md)
+
 **처음 실제 프로젝트에 적용한다면:** [실사용 시작 가이드](docs/project-quickstart.ko.md)를 참고하세요. 기존 승인 범위와 보안 도구 결과 하나만 있으면 `assessment-prepare --tool …`로 별도의 계획 JSON 없이 통합 평가를 준비할 수 있습니다.
 
 `magi-sec assessment-prepare`로 여러 보안 도구의 승인된 결과를 하나의 계획에 등록하고 후보별 MAGI 리뷰 요청을 생성합니다. 독립 세션의 결과를 수집해 `magi-sec assessment-collect`로 JSON/Markdown 통합 보고서를 생성할 수 있습니다. 두 명령은 오프라인이며 스캐너·AI를 직접 실행하지 않습니다. [사용 방법 및 합성 예제](docs/assessment-workflow.md)

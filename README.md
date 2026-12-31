@@ -80,8 +80,11 @@ For a read-only AI discovery pass in an authorized project, install the separate
 strict candidate JSON with `assessment-prepare --tool source-review`. Proposals
 are unvalidated observations, never participant votes. Each candidate is
 reviewed in three separate sessions using the existing review skill. The
-discovery skill does not launch clients, enforce a sandbox or verify source
-locations. See the [source discovery guide (Korean)](docs/source-discovery.ko.md).
+discovery skill does not launch clients or enforce a sandbox. For optional
+source-location anchoring on Linux, use the [private source snapshot workflow
+(Korean)](docs/source-snapshot.ko.md): explicit file inventory, current-byte
+verification and bounded candidate positions. See the
+[source discovery guide (Korean)](docs/source-discovery.ko.md).
 
 Start with one existing authorized detector report using `assessment-prepare --tool …`, without writing plan JSON. The same sealed workflow supports all six scanner types and AI-proposed source candidates. See the [single-report example](docs/assessment-workflow.md#prepare-a-single-report-without-a-plan-file) and [project quickstart (Korean)](docs/project-quickstart.ko.md).
 

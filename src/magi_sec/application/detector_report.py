@@ -90,6 +90,8 @@ class DetectorReport:
     coverage: str = "NOT_ATTESTED"
     source_hmac_sha256: str | None = None
     source_root_hmac_sha256: str | None = None
+    source_snapshot_hmac_sha256: str | None = None
+    source_selection_hmac_sha256: str | None = None
 
 
 def render_detector_report(report: DetectorReport) -> str:
@@ -98,6 +100,9 @@ def render_detector_report(report: DetectorReport) -> str:
         del data["source_hmac_sha256"]  # preserve existing detector report shape
     if report.source_root_hmac_sha256 is None:
         del data["source_root_hmac_sha256"]
+    if report.source_snapshot_hmac_sha256 is None:
+        del data["source_snapshot_hmac_sha256"]
+        del data["source_selection_hmac_sha256"]
     for candidate in data["candidates"]:
         if candidate["config_framework"] is None:
             del candidate["config_framework"]  # preserve existing detector shape
@@ -120,11 +125,17 @@ def _request(report: DetectorReport, candidate: DetectorCandidate, round_id: str
     extra = []
     if report.detector == "source-review":
         # An AI proposal is neither an independent verdict nor a detector-
-        # validated finding. The cited source location itself is unverified.
+        # validated finding. An anchor verifies file/line inventory, not
+        # vulnerability truth or which bytes the reviewer actually saw.
+        anchor = (
+            f"source snapshot HMAC={report.source_snapshot_hmac_sha256}; "
+            "file and lines matched captured inventory at preparation; claim unvalidated; "
+            if report.source_snapshot_hmac_sha256 else "source path and lines not verified; "
+        )
         reference = (
             f"Unvalidated AI source proposal; classification={candidate.rule_id}; "
             f"{source_identity}; ref={candidate.source_refs[0]}; "
-            f"occurrences={candidate.occurrences}; source path and lines not verified; "
+            f"occurrences={candidate.occurrences}; {anchor}"
             "not a participant vote."
         )
         extra.append("Obtain authorized local context independently; abstain if insufficient.")

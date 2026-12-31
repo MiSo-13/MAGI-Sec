@@ -56,13 +56,18 @@ def _time(value: object) -> datetime | None:
 
 
 def _check_context(context: object) -> dict:
-    if not isinstance(context, dict) or set(context) != {
+    base_fields = {
         "scope_hmac_sha256", "source_root_hmac_sha256", "engine_version", "rules_version",
         "format_version", "observed_at", "input_hmac_sha256",
-    }:
+    }
+    snapshot_fields = {"source_snapshot_hmac_sha256", "source_selection_hmac_sha256"}
+    if not isinstance(context, dict) or set(context) not in (base_fields, base_fields | snapshot_fields):
         raise DetectorInputError("invalid assessment source comparison context")
     _digest_field(context["scope_hmac_sha256"])
     _digest_field(context["input_hmac_sha256"])
+    if snapshot_fields <= context.keys():
+        for field in snapshot_fields:
+            _digest_field(context[field])
     if context["source_root_hmac_sha256"] is not None:
         _digest_field(context["source_root_hmac_sha256"])
     for key in ("engine_version", "rules_version", "format_version"):
@@ -112,8 +117,12 @@ def load_snapshot(path: Path, key: bytes) -> Snapshot:
     contexts = report["source_contexts"]
     if set(contexts) != {ident for ident, source in sources.items() if source["state"] != "FAILED"}:
         raise DetectorInputError("assessment source context inventory mismatch")
-    for context in contexts.values():
+    for ident, context in contexts.items():
         _check_context(context)
+        anchored = context["format_version"] == "magi-source-candidates-1-anchored"
+        if (anchored != ("source_snapshot_hmac_sha256" in context)
+                or (anchored and sources[ident]["tool"] != "source-review")):
+            raise DetectorInputError("invalid source snapshot comparison context")
     findings = {}
     counts: Counter = Counter()
     valid_roles = {role.value for role in ParticipantRole}
@@ -174,6 +183,8 @@ def _source_delta(ident: str, baseline: Snapshot, current: Snapshot) -> dict:
         state = "SOURCE_INCOMPLETE"
     elif not comparable_identity:
         state = "SCOPE_OR_TOOL_CHANGED"
+    elif left.get("source_selection_hmac_sha256") != right.get("source_selection_hmac_sha256"):
+        state = "SOURCE_SELECTION_CHANGED"
     elif any(left[k] != right[k] for k in ("engine_version", "rules_version", "format_version")):
         state = "DETECTOR_CONTEXT_CHANGED"
     elif order == "SAME_OR_OLDER":
@@ -188,7 +199,8 @@ def _source_delta(ident: str, baseline: Snapshot, current: Snapshot) -> dict:
             "comparison_state": state, "identity_compatible": comparable_identity,
             "observation_order": order, "same_input_bytes": left["input_hmac_sha256"] == right["input_hmac_sha256"] if left and right else None,
             "changed_context_fields": [k for k in ("engine_version", "rules_version", "format_version", "scope_hmac_sha256",
-                                        "source_root_hmac_sha256") if left and right and left[k] != right[k]]}
+                                        "source_root_hmac_sha256", "source_snapshot_hmac_sha256",
+                                        "source_selection_hmac_sha256") if left and right and left.get(k) != right.get(k)]}
 
 
 def _review_complete(finding: dict | None) -> bool | None:

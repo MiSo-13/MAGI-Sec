@@ -129,7 +129,7 @@ not broaden any source scope.
 | --- | --- |
 | nuclei | None (event timestamps from JSONL) |
 | semgrep | observed_at |
-| source-review | observed_at; [AI proposal JSON](source-discovery.ko.md) |
+| source-review | observed_at; optional source_snapshot and snapshot_root together ([source snapshot guide](source-snapshot.ko.md)) |
 | trivy | observed_at; optional advisory object |
 | gitleaks | observed_at; gitleaks_mode=dir or git |
 | trivy-config, checkov | observed_at; source_root (original approved absolute POSIX scan root) |
@@ -137,6 +137,8 @@ not broaden any source scope.
 The optional Trivy advisory object has `input`, `retrieved_at`,
 `evaluated_at` and optional `max_age_days` (1–365, default 7). See
 [advisory comparison](advisory-check.md).
+For source-review, the optional paired snapshot inventory and project root reverify selected current source bytes and candidate positions. The same pair is available in direct mode as `--source-snapshot` and `--snapshot-root`; if verification fails, that source fails instead of falling back to unanchored import. The root and snapshot paths follow plan-relative resolution, except an explicit root of "." is permitted.
+
 Other supported options and limitations remain as in the
 [multi-detector guide](scanner-import.md), [secret import](gitleaks-import.md)
 and [IaC import](iac-import.md).

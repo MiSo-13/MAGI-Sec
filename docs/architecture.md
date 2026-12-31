@@ -26,12 +26,29 @@ session, it proposes bounded structured path/line/CWE/severity metadata.
 The `source-review` adapter imports `magi-source-candidates/1` using the
 existing source scope and normalized detector contract; report and location
 identities are keyed, and raw source paths and model prose are not forwarded.
-It does not read the claimed file, verify line positions, launch a client or
-establish coverage. Partial/failed discovery and invalid/out-of-scope rows
+The unanchored mode does not read the claimed file or verify line positions. Neither mode launches a client or establishes coverage. Partial/failed discovery and invalid/out-of-scope rows
 remain warnings. Discovery proposals are never participant votes or validated
 evidence. Manual reviewers receive separately approved source context in
 three fresh sessions. The hosted metadata-only reviewer is not a substitute
 for that context. See the [source discovery guide](source-discovery.ko.md).
+
+## Private source snapshot anchoring
+
+[Source snapshots](source-snapshot.ko.md) capture only explicitly selected
+regular UTF-8 files within a declared source scope on Linux. Descriptor-relative
+no-follow opens, link/type checks, allowlisted file types and bounded reads
+enforce that selection; no recursive traversal or source bytes are retained.
+The private HMAC-bound inventory holds relative paths, file byte/line counts
+and keyed content digests, not the contents. Snapshot verification re-reads
+that inventory's selected current files, not paths proposed by a model.
+Optional anchored source-review verifies the scope/seal and every file
+before matching candidate locations to the captured inventory. Drift, invalid
+snapshot and scope errors fail import without fallback; missing/invalid
+anchors are warnings and do not generate candidates. The normalized report
+and aggregate contexts preserve snapshot and file-selection fingerprints;
+a new file selection prevents comparable absence claims. This neither
+attests model access to the snapshot nor establishes vulnerability validation
+or complete coverage. It is not an OS sandbox for hostile concurrent writers.
 
 ## Integrated offline assessment workspace
 
