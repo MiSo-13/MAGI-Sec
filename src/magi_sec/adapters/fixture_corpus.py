@@ -48,7 +48,24 @@ DJANGO_CORPUS = FixtureCorpus(
     "built_in_django_drf_fixture_only", DJANGO_CASES,
 )
 
-CORPORA = (LOCAL_CORPUS, DJANGO_CORPUS)
+SPRING_CASES = tuple(
+    replace(case, case_id=case.case_id.replace("api-", "spring-"),
+            policy=("The protected summary requires a valid signed, unexpired bearer JWT."
+                    if case.control is Control.AUTHENTICATED else
+                    "An inactive application account may not read the protected summary."
+                    if case.control is Control.ACTIVE else
+                    "Only the owning account in the tenant may download a private report."
+                    if case.control is Control.OWNER else case.policy))
+    for case in CASES
+)
+SPRING_CORPUS = FixtureCorpus(
+    "spring", "magi-spring-api/1", "magi-synthetic-spring-api", "spring-synthetic-api",
+    "Spring MockMvc response", "bounded in-process Spring Security and MVC behavior check",
+    "built-in Spring fixture verifier", "two fresh Spring MVC/Security context sequences",
+    "built_in_spring_fixture_only", SPRING_CASES,
+)
+
+CORPORA = (LOCAL_CORPUS, DJANGO_CORPUS, SPRING_CORPUS)
 
 
 def corpus_by_name(name: str) -> FixtureCorpus:

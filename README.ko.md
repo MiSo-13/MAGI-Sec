@@ -126,8 +126,22 @@ magi-sec benchmark-evaluate --run-dir runs/django-benchmark --format markdown
 ```
 
 동일한 HMAC 키 설정과 실행 흐름은 [Django 벤치마크 가이드](docs/django-benchmark.md)를
-참고하세요. 내장 합성 데이터만 사용하며 운영 시스템, 실제 JWT, Spring,
-AI 제공자 호환성 및 탐지 정확도는 아직 검증하지 않았습니다.
+참고하세요. 내장 합성 데이터만 사용합니다.
+
+선택적 [Spring API 벤치마크](docs/spring-benchmark.md)도 제공합니다.
+실제 Spring Boot 3.5 설정, MVC/MockMvc 및 Spring Security JWT 인증을
+사용하여 인증, 비활성 계정, 파일 소유자 접근 제어, 테넌트 격리, 관리자 권한,
+다운로드 캐시 정책의 정상·결함 사례 12개를 비교합니다. 실제 JWT 서명·만료
+검증이 포함되며 서버 리스너나 운영 애플리케이션은 사용하지 않습니다.
+가이드에 따라 Java 라이브러리 준비 후 실행할 수 있습니다.
+
+```bash
+magi-sec benchmark-prepare --corpus spring --output-dir runs/spring-benchmark --round-id round-01
+magi-sec benchmark-evaluate --run-dir runs/spring-benchmark --format markdown
+```
+
+기본 CI에 Java·Maven 설치나 신규 작업은 추가되지 않습니다. 운영 시스템,
+실제 AI 제공자 호환성 및 AI 탐지 정확도는 아직 검증하지 않았습니다.
 
 ## 다양한 보안 도구의 기존 점검 결과 가져오기
 
