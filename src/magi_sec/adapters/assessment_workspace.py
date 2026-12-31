@@ -19,7 +19,7 @@ from pathlib import Path
 import re
 
 from magi_sec.application.detector_identity import DetectorInputError, fingerprint, safe_label
-from magi_sec.application.detector_report import DetectorReport, render_detector_report, render_detector_request
+from magi_sec.application.detector_report import REPORT_SCHEMA as DETECTOR_REPORT_SCHEMA, DetectorReport, render_detector_report, render_detector_request
 from magi_sec.application.review import MAX_INPUT_BYTES, ReviewInputError, ReviewRequest, collect_review, decode_object, parse_request
 from magi_sec.domain.consensus import POLICY_VERSION
 from magi_sec.domain.models import AssessmentState, ConsensusDecision, FindingStatus, ParticipantRole
@@ -353,6 +353,7 @@ class PreparedAssessment:
     manifest: dict
     sources: dict
     requests: tuple[tuple[str, ReviewRequest], ...]
+    source_contexts: dict
 
 
 def load_prepared_assessment(directory: Path, key: bytes) -> PreparedAssessment:
@@ -365,19 +366,23 @@ def load_prepared_assessment(directory: Path, key: bytes) -> PreparedAssessment:
 
     # Verify the sealed inventory before collecting any verdict. No editable
     # normalized scanner report or decision JSON may confer a verdict.
-    sources = {}
+    sources, source_contexts, source_candidates = {}, {}, {}
     for entry in manifest["sources"]:
         ident = safe_label(entry.get("source_id"))
         if ident in sources:
             raise DetectorInputError("duplicate sealed source ID")
         sources[ident] = entry
         if "report_sha256" in entry:
-            _verify_digest(directory / "sources" / f"{ident}.json", entry["report_sha256"], MAX_ARTIFACT)
+            raw = _verify_digest(directory / "sources" / f"{ident}.json", entry["report_sha256"], MAX_ARTIFACT)
+            context, candidate_ids = _source_context(raw, entry, key)
+            source_contexts[ident] = context
+            source_candidates[ident] = candidate_ids
         if "advisory_sha256" in entry:
             _verify_digest(directory / "advisories" / f"{ident}.json", entry["advisory_sha256"], MAX_ARTIFACT)
     prepared = []
     seen = set()
     source_counts: Counter = Counter()
+    request_ids: dict[str, set[str]] = {}
     for entry in manifest["requests"]:
         ident = _candidate_id(entry.get("candidate_id"))
         source_id = safe_label(entry.get("source_id"))
@@ -389,11 +394,54 @@ def load_prepared_assessment(directory: Path, key: bytes) -> PreparedAssessment:
             raise DetectorInputError("assessment request identity mismatch")
         seen.add(ident)
         source_counts[source_id] += 1
+        request_ids.setdefault(source_id, set()).add(ident)
         prepared.append((source_id, request))
     if any(source_counts[ident] != entry["candidate_count"] for ident, entry in sources.items()):
         raise DetectorInputError("assessment request count mismatch")
 
-    return PreparedAssessment(manifest, sources, tuple(prepared))
+    if any(request_ids.get(ident, set()) != candidate_ids for ident, candidate_ids in source_candidates.items()):
+        raise DetectorInputError("assessment source candidate inventory mismatch")
+    return PreparedAssessment(manifest, sources, tuple(prepared), source_contexts)
+
+
+def _source_context(raw: bytes, entry: dict, key: bytes) -> tuple[dict, set[str]]:
+    """Extract minimal comparison metadata from the already digest-checked report."""
+    data = _decode_json(raw)
+    if (not isinstance(data, dict) or data.get("schema_version") != DETECTOR_REPORT_SCHEMA
+            or data.get("detector") != entry.get("tool") or data.get("scope_id") != entry.get("scope_id")
+            or data.get("authorization_ref") != entry.get("authorization_ref")
+            or not isinstance(data.get("candidates"), list) or len(data["candidates"]) > MAX_CANDIDATES
+            or any(not isinstance(c, dict) for c in data["candidates"])):
+        raise DetectorInputError("invalid sealed detector report context")
+    ids = {_candidate_id(c.get("candidate_id")) for c in data["candidates"]}
+    if len(ids) != len(data["candidates"]) or len(ids) != entry.get("candidate_count"):
+        raise DetectorInputError("invalid sealed detector candidate inventory")
+    scope_digest = data.get("scope_sha256")
+    root_digest = data.get("source_root_hmac_sha256")
+    source_digest = data.get("source_hmac_sha256") or data.get("source_sha256")
+    if (not isinstance(scope_digest, str) or not _DIGEST.fullmatch(scope_digest)
+            or not isinstance(source_digest, str) or not _DIGEST.fullmatch(source_digest)
+            or (root_digest is not None and (not isinstance(root_digest, str) or not _DIGEST.fullmatch(root_digest)))):
+        raise DetectorInputError("invalid sealed detector comparison digest")
+    return {
+        "scope_hmac_sha256": fingerprint(key, "assessment-retest-scope/1", scope_digest),
+        "source_root_hmac_sha256": root_digest,
+        "engine_version": safe_label(data.get("engine_version_declared")),
+        "rules_version": safe_label(data.get("rules_version_declared")),
+        "format_version": safe_label(data.get("source_format_version")),
+        "observed_at": data.get("observed_at_declared"),
+        # Double-key the original input digest to avoid exposing even the raw
+        # report digest in the historical aggregate comparison metadata.
+        "input_hmac_sha256": fingerprint(key, "assessment-retest-input/1", source_digest),
+    }, ids
+
+
+def seal_assessment_report(report: dict, key: bytes) -> dict:
+    """Bind the complete final aggregate, including hosted execution when present."""
+    body = dict(report)
+    body.pop("report_hmac_sha256", None)
+    body["report_hmac_sha256"] = _keyed(key, b"assessment-report/1", _canonical(body))
+    return body
 
 
 def collect_assessment(directory: Path, key: bytes) -> dict:
@@ -421,7 +469,7 @@ def collect_assessment(directory: Path, key: bytes) -> dict:
                 response_digests[role] = _keyed(key, b"assessment-verdict/1", raw)
         return collect_review(request, responses), response_digests, {}
 
-    return build_assessment_report(prepared, key, review)
+    return seal_assessment_report(build_assessment_report(prepared, key, review), key)
 
 
 def build_assessment_report(
@@ -470,7 +518,7 @@ def build_assessment_report(
             "finding_statuses": {status.value: statuses[status.value] for status in FindingStatus},
             "participant_states": {state.value: states[state.value] for state in AssessmentState},
         },
-        "sources": manifest["sources"], "findings": findings,
+        "sources": manifest["sources"], "source_contexts": prepared.source_contexts, "findings": findings,
     }
 
 

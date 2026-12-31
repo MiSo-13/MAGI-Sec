@@ -13,6 +13,7 @@ from magi_sec.adapters.local_cli import LocalCLIAdapter
 from magi_sec.adapters.assessment_workspace import (
     prepare_assessment, collect_assessment, load_prepared_assessment, render_assessment_markdown,
 )
+from magi_sec.adapters.assessment_compare import compare_assessments, render_comparison_markdown
 from magi_sec.adapters.assessment_batch import (
     DEFAULT_MAX_SESSIONS, DEFAULT_MAX_SECONDS, plan_batch, preview_batch, run_batch,
 )
@@ -319,6 +320,21 @@ def _assessment_collect(args: argparse.Namespace) -> int:
     return 3 if report["has_warnings"] else 0
 
 
+def _assessment_compare(args: argparse.Namespace) -> int:
+    try:
+        key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
+        report = compare_assessments(args.baseline, args.current, key)
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError, ValueError, TypeError, KeyError):
+        print("magi-sec: assessment comparison input missing or invalid", file=sys.stderr)
+        return 2
+    sys.stdout.write(render_comparison_markdown(report) if args.format == "markdown"
+                     else json.dumps(report, ensure_ascii=True, indent=2) + "\n")
+    return 3 if report["has_warnings"] else 0
+
+
 def _assessment_run(args: argparse.Namespace) -> int:
     if not args.dry_run and not args.allow_provider_transfer:
         print("magi-sec: hosted assessment requires --allow-provider-transfer; "
@@ -581,6 +597,12 @@ def main(argv: list[str] | None = None) -> int:
     collect.add_argument("--run-dir", required=True, type=Path)
     collect.add_argument("--format", choices=("json", "markdown"), default="json")
     collect.set_defaults(handler=_assessment_collect)
+
+    compare = subparsers.add_parser("assessment-compare", help="Compare two sealed assessment JSON reports without rescanning.")
+    compare.add_argument("--baseline", required=True, type=Path, help="Earlier sealed assessment JSON report.")
+    compare.add_argument("--current", required=True, type=Path, help="Current sealed assessment JSON report.")
+    compare.add_argument("--format", choices=("json", "markdown"), default="json")
+    compare.set_defaults(handler=_assessment_compare)
 
     benchmark_prepare = subparsers.add_parser("benchmark-prepare", help="Prepare the fixed local security fixture corpus.")
     benchmark_prepare.add_argument("--output-dir", required=True, type=Path)

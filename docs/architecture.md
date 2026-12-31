@@ -36,6 +36,14 @@ static session budget. It uses the same consensus/report builder without
 mixing manual votes or persisting raw model responses. No active testing
 authority or provider independence is conferred.
 
+The [retest comparison](assessment-retest.md) is a read-only adapter for sealed
+manual or hosted aggregate JSON snapshots. It binds source context derived from
+verified normalized detector reports and the entire finalized aggregate to a
+local HMAC. It compares exact keyed candidate IDs, import states, declared
+scope/engine/rules/format and observation order, while preserving review statuses
+separately. Missing matches, changed identities, incomplete sources or
+replayed inputs never grant verification authority or automatic closure.
+
 ## Real scanner fixture acceptance
 
 The [Semgrep lab](semgrep-lab.md) is an explicit optional Linux command

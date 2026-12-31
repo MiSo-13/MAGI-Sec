@@ -207,6 +207,16 @@ clean assessment or failed scanner. The default offline collector cannot
 produce CONFIRMED or verified NOT_DETECTED from these unvalidated inputs.
 No candidate, or all complete abstentions, does not imply safety.
 
+### 4. Compare retest rounds
+
+Save JSON results from manual collection or authorized hosted runs. Current
+aggregate reports seal their final contents and include minimized context from
+the digest-bound detector reports. `assessment-compare` verifies both snapshots
+and compares exact candidate identities across distinct rounds. See the
+[retest guide and offline example](assessment-retest.md) for source compatibility,
+status interpretation, integrity and legacy-report limitations. No disappearance
+is automatically a verified fix.
+
 ### Limits, status and exit codes
 
 - Plan: 64 KiB; 1–16 sources; candidate limit 256 by default, configurable

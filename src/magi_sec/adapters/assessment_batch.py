@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 from magi_sec.application.execution import Client, ParticipantConfig
 from magi_sec.domain.models import ParticipantRole
 
-from .assessment_workspace import PreparedAssessment, build_assessment_report
+from .assessment_workspace import PreparedAssessment, build_assessment_report, seal_assessment_report
 from .hosted_batch import (
     BatchPlan, DEFAULT_MAX_SESSIONS, DEFAULT_MAX_SECONDS, MAX_SESSIONS, MAX_SECONDS,
     HostedBatch, plan_selection, preview_selection,
@@ -51,4 +51,4 @@ def run_batch(
     )
     report = build_assessment_report(prepared, key, batch.review)
     report["execution"] = {**preview_batch(prepared, plan, configs), **batch.summary()}
-    return report
+    return seal_assessment_report(report, key)

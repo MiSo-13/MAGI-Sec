@@ -1,0 +1,73 @@
+{
+  "version": "1.100.0",
+  "results": [
+    {
+      "check_id": "synthetic.persistent",
+      "path": "src/synthetic/persistent.py",
+      "start": {
+        "line": 10,
+        "col": 5,
+        "offset": 100
+      },
+      "end": {
+        "line": 12,
+        "col": 20,
+        "offset": 150
+      },
+      "extra": {
+        "severity": "WARNING",
+        "message": "SYNTHETIC-DESCRIPTION-DO-NOT-RETAIN",
+        "lines": "SYNTHETIC-SOURCE-DO-NOT-RETAIN",
+        "metavars": {
+          "$VALUE": {
+            "abstract_content": "SYNTHETIC-METAVAR"
+          }
+        },
+        "metadata": {
+          "category": "security",
+          "cwe": [
+            "CWE-862: Missing Authorization"
+          ]
+        }
+      }
+    },
+    {
+      "check_id": "synthetic.new",
+      "path": "src/synthetic/new.py",
+      "start": {
+        "line": 10,
+        "col": 5,
+        "offset": 100
+      },
+      "end": {
+        "line": 12,
+        "col": 20,
+        "offset": 150
+      },
+      "extra": {
+        "severity": "WARNING",
+        "message": "SYNTHETIC-DESCRIPTION-DO-NOT-RETAIN",
+        "lines": "SYNTHETIC-SOURCE-DO-NOT-RETAIN",
+        "metavars": {
+          "$VALUE": {
+            "abstract_content": "SYNTHETIC-METAVAR"
+          }
+        },
+        "metadata": {
+          "category": "security",
+          "cwe": [
+            "CWE-862: Missing Authorization"
+          ]
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "paths": {
+    "scanned": [
+      "src/synthetic/persistent.py",
+      "src/synthetic/new.py"
+    ]
+  },
+  "skipped_rules": []
+}
