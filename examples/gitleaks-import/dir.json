@@ -1,0 +1,22 @@
+[
+  {
+    "RuleID": "generic-api-key",
+    "Description": "Synthetic marker only, not a real credential",
+    "StartLine": 8,
+    "EndLine": 8,
+    "StartColumn": 4,
+    "EndColumn": 28,
+    "Match": "SYNTHETIC-MATCH-NOT-A-CREDENTIAL",
+    "Secret": "SYNTHETIC-NOT-A-CREDENTIAL",
+    "File": "src/synthetic/config.py",
+    "SymlinkFile": "",
+    "Commit": "",
+    "Entropy": 0,
+    "Author": "",
+    "Email": "",
+    "Date": "",
+    "Message": "",
+    "Tags": ["synthetic"],
+    "Fingerprint": "src/synthetic/config.py:generic-api-key:8"
+  }
+]

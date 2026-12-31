@@ -11,8 +11,9 @@ scanners, fetching rules/databases, opening assessed files, or calling model API
 | Nuclei | DAST | Authorized HTTP(S) JSONL template matches |
 | Semgrep | SAST | Semgrep Code JSON results for authorized source path prefixes |
 | Trivy | SCA | Trivy schema 2 JSON vulnerability results (OS and language dependencies) |
+| Gitleaks | SECRETS | Metadata from authorized directory and Git-history JSON results |
 
-Semgrep Code and Trivy vulnerability JSON formats are represented by local synthetic
+Semgrep Code, Trivy vulnerability and Gitleaks JSON formats are represented by local synthetic
 fixtures; the actual tool executables and real outputs have not yet been validated
 in this environment. Neither a tool match, a dependency version, a reported fix,
 nor matching detector opinions establishes confirmed exposure. Real scanner
@@ -29,7 +30,7 @@ symlink targets, image digests or network activity.
 **Nuclei:** use the exact HTTP(S) origin scope in the
 [existing Nuclei import guide](nuclei-import.md).
 
-**Semgrep:** use `magi-artifact-scope/1` with `kind: source`, and explicitly
+**Semgrep and Gitleaks:** use `magi-artifact-scope/1` with `kind: source`, and explicitly
 approved relative POSIX path prefixes, under one externally approved repository
 root:
 
@@ -50,7 +51,7 @@ A prefix matches a complete path component (e.g. src does not match src-other).
 Use "." only when the entire relative project scope is authorized; overlapping
 prefixes or duplicate aliases are rejected. Absolute paths, Windows paths, traversal
 components, empty segments and ambiguous path syntax are not imported. Generate
-Semgrep results relative to the approved checkout root; use separate scopes for
+Semgrep and Gitleaks results relative to the approved checkout root; use separate scopes for
 different repositories. The importer neither resolves nor reads the paths.
 
 **Trivy:** use the same manifest schema with `kind: artifact`, exact
@@ -132,7 +133,12 @@ magi-sec scan-import --tool nuclei \
   --requests-dir runs/nuclei-round-1 --round-id round-1 > runs/nuclei-report.json
 ```
 
-`--observed-at` is required for Semgrep and Trivy because the importer does not
+[Gitleaks](gitleaks-import.md) uses the same command with `--tool gitleaks
+--gitleaks-mode dir` (or `git` for an approved history report), a source scope,
+and the original Gitleaks JSON report. See the dedicated guide for examples and
+privacy/identity behavior.
+
+`--observed-at` is required for Semgrep, Trivy and Gitleaks because the importer does not
 assume their scan timestamps are present or verified. Nuclei uses event timestamps.
 Engine and rules/database versions are operator declarations; if the report
 provides an engine version and it disagrees, a warning is recorded. The existing
@@ -149,7 +155,7 @@ redirected to a user-controlled private destination.
 ## 3. Evidence semantics and privacy
 
 All reports preserve the detector, category, scope approval alias, original file
-and manifest SHA-256, declared engine/rules versions, per-asset counts, status
+fingerprint and manifest SHA-256, declared engine/rules versions, per-asset counts, status
 counters, stable candidate/evidence IDs, reported severity, CVE/CWE references
 and bounded source references (JSON pointers or JSONL line numbers).
 They always have `provenance_verified: false`, `coverage: NOT_ATTESTED` and
@@ -164,6 +170,7 @@ They always have `provenance_verified: false`, `coverage: NOT_ATTESTED` and
   states are excluded and counted. Reported scan errors and skipped rules/paths
   are warnings. Semgrep results without a category are accepted as unvalidated
   rule matches; supply an approved security ruleset.
+- Gitleaks discards raw secrets, match text, scanner prose, personal metadata and raw rule IDs outside a small fixed public allowlist. It publishes a source HMAC instead of plain source SHA-256, and uses scoped HMAC location identities for current-file and Git-history results. See [privacy semantics](gitleaks-import.md#privacy-and-review).
 - Trivy retains the package name, installed version, ecosystem, advisory ID,
   scanner-declared fixed versions and status (e.g. "fixed" is a report label, not
   evidence your deployment is patched). Identity includes HMAC-protected artifact,
@@ -197,7 +204,7 @@ scanner observations cannot produce CONFIRMED even with two positive votes.
 ### Limits and failures
 
 - Scope manifests: 64 KiB, up to 512 selectors, no overlap or duplicates.
-- Semgrep/Trivy input: 32 MiB, bounded arrays and up to 100,000 vulnerability/result
+- Semgrep/Trivy/Gitleaks input: 32 MiB, bounded arrays and up to 100,000 vulnerability/result
   records, 10,000 distinct candidates; up to 32 references/versions per candidate,
   five source pointers and 50 diagnostic samples. Malformed top-level JSON,
   duplicate keys, invalid scope, unsupported Trivy schema or any exceeded
@@ -213,14 +220,15 @@ scanner observations cannot produce CONFIRMED even with two positive votes.
 
 The tool-neutral contract is the integration boundary. Upcoming detector families
 should be optional and added where they complement the existing ones:
-secret-discovery metadata (e.g. Gitleaks, never raw secret values), infrastructure
+infrastructure
 as code and configuration review (Trivy misconfiguration/Checkov), SBOM and
 advisory applicability (CycloneDX/SPDX, OSV/vendor advisories), and controlled
-web/API verification. First validate real Semgrep, Trivy and Nuclei output against
+web/API verification. First validate real Semgrep, Trivy, Gitleaks and Nuclei output against
 safe positive and negative fixtures and ensure repeatability; no claim of real
 compatibility from synthetic format tests alone.
 
 Official format references:
 [Semgrep Code JSON](https://docs.semgrep.dev/semgrep-appsec-platform/json-and-sarif),
 [Trivy reporting](https://trivy.dev/docs/latest/guide/configuration/reporting/),
-[Nuclei](https://github.com/projectdiscovery/nuclei).
+[Nuclei](https://github.com/projectdiscovery/nuclei),
+[Gitleaks](https://github.com/gitleaks/gitleaks).

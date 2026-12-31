@@ -16,7 +16,9 @@ from magi_sec.adapters.osv_advisory import (
     MAX_ADVISORY_BYTES, compare_advisories, render_advisory_request,
 )
 from magi_sec.adapters.artifact_scope import parse_artifact_scope
-from magi_sec.adapters.scanner_import import MAX_JSON_BYTES, import_semgrep, import_trivy, normalize_nuclei
+from magi_sec.adapters.scanner_import import (
+    MAX_JSON_BYTES, import_gitleaks, import_semgrep, import_trivy, normalize_nuclei,
+)
 from magi_sec.application.detector_identity import DetectorInputError
 from magi_sec.application.detector_report import (
     export_detector_requests, render_detector_report, render_detector_request,
@@ -196,8 +198,11 @@ def _scan_import(args: argparse.Namespace) -> int:
         print("magi-sec: review export requires a round ID", file=sys.stderr)
         return 2
     if (args.tool != "nuclei") != (args.observed_at is not None):
-        print("magi-sec: --observed-at is required for Semgrep/Trivy and not used for Nuclei",
+        print("magi-sec: --observed-at is required for Semgrep/Trivy/Gitleaks and not used for Nuclei",
               file=sys.stderr)
+        return 2
+    if (args.tool == "gitleaks") != (args.gitleaks_mode is not None):
+        print("magi-sec: --gitleaks-mode is required only for Gitleaks", file=sys.stderr)
         return 2
     try:
         key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
@@ -213,13 +218,17 @@ def _scan_import(args: argparse.Namespace) -> int:
                 ))
             else:
                 raw = source.read(limit + 1)
-                importer = import_semgrep if args.tool == "semgrep" else import_trivy
-                kind = "source" if args.tool == "semgrep" else "artifact"
-                report = importer(
-                    raw, parse_artifact_scope(scope_bytes, kind), key,
-                    engine_version=args.engine_version, rules_version=args.rules_version,
-                    observed_at=args.observed_at,
-                )
+                kind = "artifact" if args.tool == "trivy" else "source"
+                scope = parse_artifact_scope(scope_bytes, kind)
+                options = {
+                    "engine_version": args.engine_version, "rules_version": args.rules_version,
+                    "observed_at": args.observed_at,
+                }
+                if args.tool == "gitleaks":
+                    report = import_gitleaks(raw, scope, key, scan_mode=args.gitleaks_mode, **options)
+                else:
+                    importer = import_semgrep if args.tool == "semgrep" else import_trivy
+                    report = importer(raw, scope, key, **options)
         if args.review_candidate is not None:
             output = render_detector_request(report, args.review_candidate, args.round_id)
         else:
@@ -332,12 +341,13 @@ def main(argv: list[str] | None = None) -> int:
     nuclei.set_defaults(handler=_nuclei_import)
 
     scan = subparsers.add_parser("scan-import", help="Normalize authorized detector results offline.")
-    scan.add_argument("--tool", choices=("nuclei", "semgrep", "trivy"), required=True)
+    scan.add_argument("--tool", choices=("nuclei", "semgrep", "trivy", "gitleaks"), required=True)
     scan.add_argument("--input", required=True, type=Path)
     scan.add_argument("--scope", required=True, type=Path)
     scan.add_argument("--engine-version", required=True, help="Operator-declared scanner version.")
     scan.add_argument("--rules-version", required=True, help="Declared rule, template or vulnerability DB revision.")
-    scan.add_argument("--observed-at", help="Operator-declared scan timestamp with timezone (Semgrep/Trivy).")
+    scan.add_argument("--observed-at", help="Operator-declared scan timestamp with timezone (Semgrep/Trivy/Gitleaks).")
+    scan.add_argument("--gitleaks-mode", choices=("dir", "git"), help="Required only for Gitleaks JSON.")
     scan_exports = scan.add_mutually_exclusive_group()
     scan_exports.add_argument("--review-candidate", help="Emit one candidate as a MAGI review request.")
     scan_exports.add_argument("--requests-dir", type=Path, help="Export all review requests to a new directory.")

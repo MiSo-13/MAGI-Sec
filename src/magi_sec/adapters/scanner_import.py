@@ -1,4 +1,4 @@
-"""Bounded import adapters for Semgrep Code and Trivy vulnerability JSON."""
+"""Bounded import adapters for Semgrep Code, Trivy and Gitleaks JSON."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from collections import Counter
 from dataclasses import replace
 from datetime import UTC, datetime
 import hashlib
+import hmac
 import json
 import re
 
@@ -65,13 +66,18 @@ def _reject_constant(_: str) -> None:
     raise DetectorInputError("invalid JSON constant")
 
 
-def _decode(raw: bytes) -> dict[str, object]:
+def _decode_json(raw: bytes) -> object:
     if len(raw) > MAX_JSON_BYTES:
         raise ScanLimitError("scanner JSON size limit exceeded")
     try:
         result = json.loads(raw.decode("utf-8"), object_pairs_hook=_pairs, parse_constant=_reject_constant)
     except (ValueError, RecursionError) as exc:
         raise DetectorInputError("malformed scanner JSON") from exc
+    return result
+
+
+def _decode(raw: bytes) -> dict[str, object]:
+    result = _decode_json(raw)
     if not isinstance(result, dict):
         raise DetectorInputError("scanner document must be an object")
     return result
@@ -185,6 +191,7 @@ class _Inventory:
         self, *, detector: str, category: str, scope: ArtifactScope, raw: bytes,
         engine_version: str, rules_version: str, format_version: str,
         observed_at: str, reported_engine: str | None,
+        source_hmac_key: bytes | None = None,
     ) -> DetectorReport:
         self.counts["unique_candidates"] = len(self.candidates)
         by_asset = Counter()
@@ -192,9 +199,18 @@ class _Inventory:
         for candidate in self.candidates.values():
             by_asset[candidate.asset_id] += 1
             matches[candidate.asset_id] += candidate.occurrences
+        source_sha256, source_hmac_sha256 = None, None
+        if source_hmac_key is None:
+            source_sha256 = hashlib.sha256(raw).hexdigest()
+        else:
+            # Avoid a public hash of a report that may contain guessable credentials.
+            digest = hmac.new(source_hmac_key, b"gitleaks-report/1\0", hashlib.sha256)
+            digest.update(scope.scope_id.encode("ascii") + b"\0")
+            digest.update(raw)
+            source_hmac_sha256 = digest.hexdigest()
         return DetectorReport(
             REPORT_SCHEMA, detector, category, scope.scope_id, scope.authorization_ref,
-            scope.manifest_sha256, hashlib.sha256(raw).hexdigest(), len(raw),
+            scope.manifest_sha256, source_sha256, len(raw),
             engine_version, rules_version, format_version, observed_at, reported_engine,
             dict(self.counts), tuple(self.diagnostics),
             tuple(AssetSummary(asset.asset_id, matches[asset.asset_id], by_asset[asset.asset_id])
@@ -204,6 +220,7 @@ class _Inventory:
                 "malformed", "out_of_scope", "unsupported", "ignored", "scanner_errors",
                 "scanner_skipped", "discarded_classification_values", "version_mismatch",
             )),
+            source_hmac_sha256=source_hmac_sha256,
         )
 
 
@@ -294,6 +311,88 @@ def import_semgrep(
         detector="semgrep", category="SAST", scope=scope, raw=raw, engine_version=engine_version,
         rules_version=rules_version, format_version="semgrep-code-json", observed_at=observed_at,
         reported_engine=reported,
+    )
+
+
+# Only fixed, public rule labels can leave a secret-scanner report. Even a
+# custom RuleID can contain a secret or internal identifier.
+_PUBLIC_SECRET_RULES = frozenset({
+    "generic-api-key", "private-key", "github-pat", "github-fine-grained-pat",
+    "aws-access-token", "jwt",
+})
+_GIT_COMMIT = re.compile(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})")
+
+
+def import_gitleaks(
+    raw: bytes, scope: ArtifactScope, key: bytes, *, engine_version: str,
+    rules_version: str, observed_at: str, scan_mode: str,
+) -> DetectorReport:
+    """Import only metadata from directory or Git-history Gitleaks v8 JSON."""
+    if not isinstance(key, bytes) or len(key) != 32:
+        raise DetectorInputError("invalid fingerprint key")
+    if scope.kind != "source":
+        raise DetectorInputError("Gitleaks requires source scope")
+    if scan_mode not in ("dir", "git"):
+        raise DetectorInputError("Gitleaks requires dir or git scan mode")
+    engine_version, rules_version = _identifier(engine_version), _identifier(rules_version)
+    observed_at = _timestamp(observed_at)
+    rows = _list(_decode_json(raw))
+    inventory = _Inventory()
+    for index, row in enumerate(rows):
+        ref = f"/{index}"
+        inventory.record()
+        try:
+            row = _object(row)
+            # Never access the Secret, Match, Description, Fingerprint, Author,
+            # Email, Date, Message, Tags or Entropy fields.
+            if row.get("SymlinkFile") not in (None, ""):
+                inventory.warn("unsupported", ref)
+                continue
+            path = relative_path(row.get("File"))
+            asset = scope.source_asset(path)
+            if asset is None:
+                inventory.warn("out_of_scope", ref)
+                continue
+            commit = row.get("Commit")
+            if scan_mode == "git":
+                if not isinstance(commit, str) or not _GIT_COMMIT.fullmatch(commit):
+                    raise DetectorInputError("invalid Git history identity")
+                commit = commit.lower()
+            elif commit not in (None, ""):
+                raise DetectorInputError("unexpected Git history identity")
+            else:
+                commit = ""
+            raw_rule = opaque_text(row.get("RuleID"), maximum=256)
+            rule = (
+                raw_rule if raw_rule in _PUBLIC_SECRET_RULES else
+                "opaque-rule-" + fingerprint(key, "gitleaks-rule/1", scope.scope_id, raw_rule)
+            )
+            start = _position({"line": row.get("StartLine"), "col": row.get("StartColumn")})
+            end = _position({"line": row.get("EndLine"), "col": row.get("EndColumn")})
+            if end < start:
+                raise DetectorInputError("invalid source coordinate order")
+            # No secret-derived value is used for individual candidate identity.
+            # Git commits remain separate from each other and from dir results.
+            location = fingerprint(
+                key, "gitleaks-location/1", scope.scope_id, scan_mode, path, commit, start, end,
+            )
+            identity = fingerprint(key, "gitleaks-candidate/1", scope.scope_id, asset, location, rule)
+            candidate = DetectorCandidate(
+                "gitleaks-" + identity, "gitleaks-observation-" + identity, asset,
+                location, rule, ("unknown",), (), (), observed_at, observed_at, 1,
+                (ref,), SourceLocation(*start, *end),
+            )
+        except ScanLimitError:
+            raise
+        except DetectorInputError:
+            inventory.warn("malformed", ref)
+            continue
+        inventory.add(candidate, 0)
+    return inventory.finish(
+        detector="gitleaks", category="SECRETS", scope=scope, raw=raw,
+        engine_version=engine_version, rules_version=rules_version,
+        format_version=f"gitleaks-json-{scan_mode}", observed_at=observed_at,
+        reported_engine=None, source_hmac_key=key,
     )
 
 

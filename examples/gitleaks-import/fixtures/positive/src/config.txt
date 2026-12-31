@@ -1,0 +1,1 @@
+Example marker: MAGI_SYNTHETIC_MARKER_DEMO
