@@ -143,6 +143,30 @@ class LocalCLITests(unittest.TestCase):
                 self.assertEqual(result.state, state)
                 self.assertIsNone(result.verdict)
 
+    def test_batch_deadline_caps_every_subprocess_and_prevents_later_launch(self):
+        adapter = self.adapter()
+        adapter.deadline = 101.5
+        with patch("magi_sec.adapters.local_cli.time.monotonic", return_value=100.0), \
+                patch("magi_sec.adapters.local_cli.bounded_process", return_value=ProcessResult(0)) as process:
+            adapter._invoke(["--version"])
+            self.assertEqual(process.call_args.kwargs["timeout"], 1.5)
+        with patch("magi_sec.adapters.local_cli.time.monotonic", return_value=102.0), \
+                patch("magi_sec.adapters.local_cli.bounded_process") as process:
+            self.assertEqual(adapter._invoke(["--version"]).error, "timeout")
+            process.assert_not_called()
+
+    def test_deadline_expiring_during_probe_prevents_inference(self):
+        adapter = self.adapter()
+        adapter.deadline = 101.0
+        with patch.dict(os.environ, {"CODEX_API_KEY": "synthetic-key"}, clear=True), \
+                patch.object(adapter, "probe", return_value=ProbeResult(True, "0.172.0")), \
+                patch("magi_sec.adapters.local_cli.time.monotonic", return_value=102.0), \
+                patch.object(adapter, "_invoke") as invoke:
+            result = adapter.run(REQUEST, ROLE, "id", ParticipantConfig(Client.CODEX))
+        self.assertEqual(result.state, AssessmentState.TIMEOUT)
+        self.assertEqual(result.diagnostic, "batch_deadline")
+        invoke.assert_not_called()
+
     def test_claude_only_accepts_successful_structured_output(self):
         envelope = {"type": "result", "subtype": "success", "is_error": False,
                     "structured_output": {"verdict": "ABSTAIN"}}

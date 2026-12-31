@@ -8,7 +8,8 @@ seal binds prepared inputs to the request inventory, not to scanner truth.
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import asdict
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
 import hashlib
 import hmac
 from io import BytesIO
@@ -20,9 +21,9 @@ import stat
 
 from magi_sec.application.detector_identity import DetectorInputError, fingerprint, safe_label
 from magi_sec.application.detector_report import DetectorReport, render_detector_report, render_detector_request
-from magi_sec.application.review import MAX_INPUT_BYTES, ReviewInputError, collect_review, decode_object, parse_request
+from magi_sec.application.review import MAX_INPUT_BYTES, ReviewInputError, ReviewRequest, collect_review, decode_object, parse_request
 from magi_sec.domain.consensus import POLICY_VERSION
-from magi_sec.domain.models import AssessmentState, FindingStatus, ParticipantRole
+from magi_sec.domain.models import AssessmentState, ConsensusDecision, FindingStatus, ParticipantRole
 
 from .artifact_scope import opaque_text, parse_artifact_scope
 from .document_io import open_regular_document, read_document
@@ -356,8 +357,15 @@ def _load_manifest(directory: Path, key: bytes) -> dict:
     return data
 
 
-def collect_assessment(directory: Path, key: bytes) -> dict:
-    """Verify prepared artifacts, then collect independent local verdict files."""
+@dataclass(frozen=True, slots=True)
+class PreparedAssessment:
+    manifest: dict
+    sources: dict
+    requests: tuple[tuple[str, ReviewRequest], ...]
+
+
+def load_prepared_assessment(directory: Path, key: bytes) -> PreparedAssessment:
+    """Verify the entire inventory before any reviewer receives a request."""
     manifest = _load_manifest(directory, key)
     for name in ("sources", "advisories", "requests", "verdicts"):
         _directory(directory / name)
@@ -394,9 +402,15 @@ def collect_assessment(directory: Path, key: bytes) -> dict:
     if any(source_counts[ident] != entry["candidate_count"] for ident, entry in sources.items()):
         raise DetectorInputError("assessment request count mismatch")
 
-    findings, states, statuses = [], Counter(), Counter()
+    return PreparedAssessment(manifest, sources, tuple(prepared))
+
+
+def collect_assessment(directory: Path, key: bytes) -> dict:
+    """Verify prepared artifacts, then collect independent local verdict files."""
+    prepared = load_prepared_assessment(directory, key)
     response_budget = _InputBudget()
-    for source_id, request in prepared:
+
+    def review(request: ReviewRequest) -> tuple[ConsensusDecision, dict, dict]:
         ident = request.candidate.candidate_id
         responses, response_digests = {}, {}
         for role in ParticipantRole:
@@ -414,7 +428,21 @@ def collect_assessment(directory: Path, key: bytes) -> dict:
             else:
                 responses[role] = raw
                 response_digests[role] = _keyed(key, b"assessment-verdict/1", raw)
-        decision = collect_review(request, responses)
+        return collect_review(request, responses), response_digests, {}
+
+    return build_assessment_report(prepared, key, review)
+
+
+def build_assessment_report(
+    prepared: PreparedAssessment, key: bytes,
+    review: Callable[[ReviewRequest], tuple[ConsensusDecision, dict, dict]],
+) -> dict:
+    """Share the same sanitized aggregate format for local and hosted reviews."""
+    manifest, sources = prepared.manifest, prepared.sources
+    findings, states, statuses = [], Counter(), Counter()
+    for source_id, request in prepared.requests:
+        ident = request.candidate.candidate_id
+        decision, response_digests, execution = review(request)
         statuses[decision.status.value] += 1
         participants = []
         for assessment in decision.assessments:
@@ -435,8 +463,9 @@ def collect_assessment(directory: Path, key: bytes) -> dict:
             "participants": participants, "coverage_complete": decision.coverage.complete,
             "evidence_ids": [item.evidence_id for item in request.observations],
             "evidence_validation": "UNVALIDATED",
+            **({"execution": execution} if execution else {}),
         })
-    incomplete = states[AssessmentState.COMPLETED.value] != len(prepared) * len(ParticipantRole)
+    incomplete = states[AssessmentState.COMPLETED.value] != len(prepared.requests) * len(ParticipantRole)
     return {
         "schema_version": REPORT_SCHEMA, "assessment_id": manifest["assessment_id"],
         "round_id": manifest["round_id"], "manifest_hmac_sha256": manifest["manifest_hmac_sha256"],
@@ -446,7 +475,7 @@ def collect_assessment(directory: Path, key: bytes) -> dict:
         "counts": {
             "sources": len(sources), "sources_failed": sum(e["state"] == "FAILED" for e in sources.values()),
             "sources_with_warnings": sum(e["state"] == "IMPORTED_WITH_WARNINGS" for e in sources.values()),
-            "candidates": len(prepared), "expected_participant_results": len(prepared) * len(ParticipantRole),
+            "candidates": len(prepared.requests), "expected_participant_results": len(prepared.requests) * len(ParticipantRole),
             "finding_statuses": {status.value: statuses[status.value] for status in FindingStatus},
             "participant_states": {state.value: states[state.value] for state in AssessmentState},
         },
@@ -465,6 +494,14 @@ def render_assessment_markdown(report: dict) -> str:
         f"Candidates: {counts['candidates']} · Expected participant results: {counts['expected_participant_results']}",
         "", "## Finding counts", "", "| Status | Count |", "| --- | ---: |",
     ]
+    if "execution" in report:
+        execution = report["execution"]
+        lines[6:6] = [
+            f"Hosted batch: {execution['selected_candidates']} selected · "
+            f"{execution['dispatched_sessions']}/{execution['planned_sessions']} sessions dispatched · "
+            f"Stop: {execution['stop_reason']}",
+            "",
+        ]
     lines.extend(f"| {status} | {count} |" for status, count in counts["finding_statuses"].items())
     lines.extend(["", "## Participant results", "", "| State | Count |", "| --- | ---: |"])
     lines.extend(f"| {state} | {count} |" for state, count in counts["participant_states"].items())
@@ -474,4 +511,18 @@ def render_assessment_markdown(report: dict) -> str:
     lines.extend(f"| `{f['candidate_id']}` | `{f['source_id']}` | {f['status']} | {f['reason']} |" for f in report["findings"])
     if not report["findings"]:
         lines.append("| (none) | — | — | No candidate coverage attested |")
+    if "execution" in report:
+        lines.extend(["", "## Hosted review sessions", "",
+                      "| Candidate | Role | Client | State | Dispatched |",
+                      "| --- | --- | --- | --- | --- |"])
+        for finding in report["findings"]:
+            if not finding["execution"]["selected"]:
+                lines.append(f"| `{finding['candidate_id']}` | — | — | NOT_SELECTED | No |")
+                continue
+            for session in finding["execution"]["sessions"]:
+                dispatched = "Yes" if session["dispatched"] else "No"
+                lines.append(
+                    f"| `{finding['candidate_id']}` | {session['role']} | {session['client']} | "
+                    f"{session['state']} | {dispatched} |"
+                )
     return "\n".join(lines) + "\n"

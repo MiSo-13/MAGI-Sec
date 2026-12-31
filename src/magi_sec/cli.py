@@ -11,7 +11,10 @@ import sys
 
 from magi_sec.adapters.local_cli import LocalCLIAdapter
 from magi_sec.adapters.assessment_workspace import (
-    prepare_assessment, collect_assessment, render_assessment_markdown,
+    prepare_assessment, collect_assessment, load_prepared_assessment, render_assessment_markdown,
+)
+from magi_sec.adapters.assessment_batch import (
+    DEFAULT_MAX_SESSIONS, DEFAULT_MAX_SECONDS, plan_batch, preview_batch, run_batch,
 )
 from magi_sec.adapters.document_io import open_regular_document, read_document
 from magi_sec.adapters.iac_import import import_checkov, import_trivy_config
@@ -89,6 +92,19 @@ def _install(args: argparse.Namespace) -> int:
     return 0
 
 
+def _participant_configs(args: argparse.Namespace) -> dict[ParticipantRole, ParticipantConfig]:
+    configs = {}
+    models = {Client.CODEX: args.codex_model, Client.CLAUDE: args.claude_model}
+    for role, override in (
+        (ParticipantRole.ANALYZER, args.analyzer),
+        (ParticipantRole.VERIFIER, args.verifier),
+        (ParticipantRole.AUDITOR, args.auditor),
+    ):
+        client = Client(override or args.client)
+        configs[role] = ParticipantConfig(client, models[client])
+    return configs
+
+
 def _run(args: argparse.Namespace) -> int:
     if not args.allow_provider_transfer:
         print(
@@ -99,15 +115,7 @@ def _run(args: argparse.Namespace) -> int:
         return 2
     try:
         request = parse_request(read_document(args.request))
-        configs = {}
-        models = {Client.CODEX: args.codex_model, Client.CLAUDE: args.claude_model}
-        for role, override in (
-            (ParticipantRole.ANALYZER, args.analyzer),
-            (ParticipantRole.VERIFIER, args.verifier),
-            (ParticipantRole.AUDITOR, args.auditor),
-        ):
-            client = Client(override or args.client)
-            configs[role] = ParticipantConfig(client, models[client])
+        configs = _participant_configs(args)
     except (OSError, ReviewInputError, ValueError):
         print("magi-sec: invalid request or participant configuration", file=sys.stderr)
         return 2
@@ -302,6 +310,47 @@ def _assessment_collect(args: argparse.Namespace) -> int:
     return 3 if report["has_warnings"] else 0
 
 
+def _assessment_run(args: argparse.Namespace) -> int:
+    if not args.dry_run and not args.allow_provider_transfer:
+        print("magi-sec: hosted assessment requires --allow-provider-transfer; "
+              "inspect the selected requests and provider usage costs first", file=sys.stderr)
+        return 2
+    try:
+        key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
+        configs = _participant_configs(args)
+        prepared = load_prepared_assessment(args.run_dir, key)
+        plan = plan_batch(
+            prepared, candidate_ids=args.candidate, all_candidates=args.all_candidates,
+            max_sessions=args.max_sessions, max_seconds=args.max_seconds,
+            session_timeout=args.timeout,
+        )
+        if args.dry_run:
+            output = preview_batch(prepared, plan, configs)
+            sys.stdout.write(json.dumps(output, ensure_ascii=True, indent=2) + "\n")
+            return 0
+        print(f"magi-sec: reviewing {len(plan.candidate_ids)} selected candidates "
+              f"({plan.planned_sessions} planned sessions; {plan.max_seconds}s batch budget)",
+              file=sys.stderr)
+        report = run_batch(
+            prepared, key, plan, configs,
+            {Client.CODEX: args.codex_bin, Client.CLAUDE: args.claude_bin},
+            allow_provider_transfer=args.allow_provider_transfer,
+        )
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError, ValueError):
+        print("magi-sec: invalid assessment bundle or participant configuration", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130
+    sys.stdout.write(render_assessment_markdown(report) if args.format == "markdown"
+                     else json.dumps(report, ensure_ascii=True, indent=2) + "\n")
+    if report["execution"]["stop_reason"] == "CANCELLED":
+        return 130
+    return 3 if report["has_warnings"] or report["execution"]["stop_reason"] != "NONE" else 0
+
+
 def _timeout(value: str) -> int:
     try:
         result = int(value)
@@ -328,20 +377,32 @@ def main(argv: list[str] | None = None) -> int:
     install.set_defaults(handler=_install)
     run = subparsers.add_parser("run", help="Run three isolated hosted client sessions.")
     run.add_argument("--request", required=True, type=Path)
-    run.add_argument("--client", choices=tuple(Client), default=Client.CODEX,
+    batch = subparsers.add_parser("assessment-run", help="Run bounded hosted reviews of a sealed assessment.")
+    batch.add_argument("--run-dir", type=Path, required=True)
+    selection = batch.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--all-candidates", action="store_true")
+    selection.add_argument("--candidate", action="append", help="Exact candidate ID; repeat for multiple candidates.")
+    batch.add_argument("--max-sessions", type=int, default=DEFAULT_MAX_SESSIONS)
+    batch.add_argument("--max-seconds", type=int, default=DEFAULT_MAX_SECONDS)
+    batch.add_argument("--dry-run", action="store_true", help="Print the verified execution plan only; no clients launched.")
+    batch.add_argument("--format", choices=("json", "markdown"), default="json")
+    batch.set_defaults(handler=_assessment_run)
+
+    for execution in (run, batch):
+        execution.add_argument("--client", choices=tuple(Client), default=Client.CODEX,
                      help="Default client for all roles; override each role if needed.")
-    for role_name in ("analyzer", "verifier", "auditor"):
-        run.add_argument(f"--{role_name}", choices=tuple(Client))
-    run.add_argument("--codex-model")
-    run.add_argument("--claude-model")
-    run.add_argument("--timeout", type=_timeout, default=120, help="Seconds per model session (1-300).")
-    run.add_argument("--allow-provider-transfer", action="store_true")
+        for role_name in ("analyzer", "verifier", "auditor"):
+            execution.add_argument(f"--{role_name}", choices=tuple(Client))
+        execution.add_argument("--codex-model")
+        execution.add_argument("--claude-model")
+        execution.add_argument("--timeout", type=_timeout, default=120, help="Seconds per model session (1-300).")
+        execution.add_argument("--allow-provider-transfer", action="store_true")
     run.set_defaults(handler=_run)
 
     doctor = subparsers.add_parser("doctor", help="Offline client capability and sandbox probe.")
     doctor.add_argument("--client", choices=("codex", "claude", "both"), default="both")
     doctor.set_defaults(handler=_doctor)
-    for command in (run, doctor):
+    for command in (run, batch, doctor):
         command.add_argument("--codex-bin", help="Path to a trusted native Codex ELF binary.")
         command.add_argument("--claude-bin", help="Path to a trusted native Claude Code ELF binary.")
 

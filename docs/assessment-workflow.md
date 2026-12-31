@@ -6,7 +6,8 @@ This is the first integrated **offline** orchestration stage: there is no
 scanner/process execution, provider call, automatic source transfer, verified
 session isolation or trusted active-check/evidence boundary in these commands.
 The existing independent-review skill and single-candidate client adapter
-remain available separately.
+remain available separately. For opt-in hosted batch review of the same bundle,
+see [assessment-run](batch-review.md).
 
 ## 1. Prepare one assessment
 
@@ -157,8 +158,10 @@ All files use the existing [verdict contract](../skills/magi-review/references/v
 The existing `review` command can still inspect a single candidate locally.
 The experimental `run` command produces a single-candidate decision report,
 not a raw verdict file; do not put that report into a verdict directory.
-Automatic multi-candidate client execution is a separate future stage, with
-explicit provider-transfer approval and bounded session budgets.
+Alternatively, [assessment-run](batch-review.md) reviews selected candidates
+through the experimental isolated CLI adapter with explicit transfer approval
+and bounded session budgets. It produces a separate aggregate report and does
+not read or overwrite these manual verdict files.
 
 ## 3. Collect and report
 
@@ -223,6 +226,7 @@ No candidate, or all complete abstentions, does not imply safety.
   stale/failed/partial advisory or missing/invalid/failed participant result.
   Inspect the output instead of treating it as a successful security test.
 
-This stage is deterministic and offline. Actual selected scanner execution,
-real client automation with explicit consent, trusted validation and a measured
-normal/vulnerable fixture corpus are still release gates.
+Prepare and collect remain deterministic and offline. The opt-in hosted batch
+adapter is experimental. Actual selected scanner execution, real client
+compatibility, trusted validation and a measured normal/vulnerable fixture
+corpus are still release gates.

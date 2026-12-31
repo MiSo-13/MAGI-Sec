@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import time
 
 from magi_sec.application.execution import Client, ParticipantConfig, SessionResult
 from magi_sec.application.review import MAX_INPUT_BYTES, VERDICT_SCHEMA, ReviewRequest
@@ -199,6 +200,7 @@ class LocalCLIAdapter:
     def __init__(
         self, client: Client, *, executable: str | None = None,
         timeout: int = 120, allow_provider_transfer: bool = False,
+        deadline: float | None = None,
     ) -> None:
         if not isinstance(client, Client) or not 1 <= timeout <= 300:
             raise ValueError("invalid client or timeout")
@@ -206,6 +208,7 @@ class LocalCLIAdapter:
         self.executable = native_executable(client.value, executable)
         self.launcher = native_executable("bwrap")
         self.timeout = timeout
+        self.deadline = deadline
         self.allow_provider_transfer = allow_provider_transfer
         self._live_probe: ProbeResult | None = None
 
@@ -217,12 +220,15 @@ class LocalCLIAdapter:
             return ProcessResult(None, error="client_or_sandbox_unavailable")
         if live_network and not self.allow_provider_transfer:
             return ProcessResult(None, error="transfer_not_authorized")
+        remaining = timeout if self.deadline is None else min(timeout, self.deadline - time.monotonic())
+        if remaining <= 0:
+            return ProcessResult(None, error="timeout")
         return bounded_process(
             sandbox_argv(
                 self.launcher, self.executable, args,
                 schema=schema, provider_network=live_network,
             ),
-            stdin=stdin, env={**PRIVATE_ENV, **(credentials or {})}, timeout=timeout,
+            stdin=stdin, env={**PRIVATE_ENV, **(credentials or {})}, timeout=remaining,
         )
 
     def probe(self, *, live_network: bool = False) -> ProbeResult:
@@ -277,6 +283,8 @@ class LocalCLIAdapter:
             # No user inputs or credentials are supplied to probes.
             self._live_probe = self.probe(live_network=True)
         probe = self._live_probe
+        if self.deadline is not None and time.monotonic() >= self.deadline:
+            return SessionResult(AssessmentState.TIMEOUT, probe.client_version, diagnostic="batch_deadline")
         if not probe.ready:
             return SessionResult(AssessmentState.UNAVAILABLE, probe.client_version, diagnostic=probe.diagnostic)
 

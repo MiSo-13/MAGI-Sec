@@ -46,6 +46,9 @@ a failed sandbox/version probe rather than bypassing isolation.
 
 ## Run a review
 
+For a sealed multi-detector assessment instead of a single request, use the
+[bounded hosted batch workflow](batch-review.md).
+
 Prepare a minimized, redacted request as in the
 [manual request contract](manual-review.md). MAGI will not open your project files,
 run source code, perform active verification or scan anything. The request's
