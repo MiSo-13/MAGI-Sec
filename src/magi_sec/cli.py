@@ -12,6 +12,7 @@ import stat
 import sys
 
 from magi_sec.adapters.local_cli import LocalCLIAdapter
+from magi_sec.adapters.iac_import import import_checkov, import_trivy_config
 from magi_sec.adapters.osv_advisory import (
     MAX_ADVISORY_BYTES, compare_advisories, render_advisory_request,
 )
@@ -198,11 +199,14 @@ def _scan_import(args: argparse.Namespace) -> int:
         print("magi-sec: review export requires a round ID", file=sys.stderr)
         return 2
     if (args.tool != "nuclei") != (args.observed_at is not None):
-        print("magi-sec: --observed-at is required for Semgrep/Trivy/Gitleaks and not used for Nuclei",
+        print("magi-sec: --observed-at is required for Semgrep/Trivy/Gitleaks/IaC and not used for Nuclei",
               file=sys.stderr)
         return 2
     if (args.tool == "gitleaks") != (args.gitleaks_mode is not None):
         print("magi-sec: --gitleaks-mode is required only for Gitleaks", file=sys.stderr)
+        return 2
+    if (args.tool in ("trivy-config", "checkov")) != (args.source_root is not None):
+        print("magi-sec: --source-root is required only for Trivy config/Checkov", file=sys.stderr)
         return 2
     try:
         key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
@@ -226,6 +230,9 @@ def _scan_import(args: argparse.Namespace) -> int:
                 }
                 if args.tool == "gitleaks":
                     report = import_gitleaks(raw, scope, key, scan_mode=args.gitleaks_mode, **options)
+                elif args.tool in ("trivy-config", "checkov"):
+                    importer = import_trivy_config if args.tool == "trivy-config" else import_checkov
+                    report = importer(raw, scope, key, source_root=args.source_root, **options)
                 else:
                     importer = import_semgrep if args.tool == "semgrep" else import_trivy
                     report = importer(raw, scope, key, **options)
@@ -341,13 +348,14 @@ def main(argv: list[str] | None = None) -> int:
     nuclei.set_defaults(handler=_nuclei_import)
 
     scan = subparsers.add_parser("scan-import", help="Normalize authorized detector results offline.")
-    scan.add_argument("--tool", choices=("nuclei", "semgrep", "trivy", "gitleaks"), required=True)
+    scan.add_argument("--tool", choices=("nuclei", "semgrep", "trivy", "gitleaks", "trivy-config", "checkov"), required=True)
     scan.add_argument("--input", required=True, type=Path)
     scan.add_argument("--scope", required=True, type=Path)
     scan.add_argument("--engine-version", required=True, help="Operator-declared scanner version.")
     scan.add_argument("--rules-version", required=True, help="Declared rule, template or vulnerability DB revision.")
-    scan.add_argument("--observed-at", help="Operator-declared scan timestamp with timezone (Semgrep/Trivy/Gitleaks).")
+    scan.add_argument("--observed-at", help="Operator-declared scan timestamp with timezone (Semgrep/Trivy/Gitleaks/IaC).")
     scan.add_argument("--gitleaks-mode", choices=("dir", "git"), help="Required only for Gitleaks JSON.")
+    scan.add_argument("--source-root", help="Original approved absolute POSIX scan root (Trivy config/Checkov only).")
     scan_exports = scan.add_mutually_exclusive_group()
     scan_exports.add_argument("--review-candidate", help="Emit one candidate as a MAGI review request.")
     scan_exports.add_argument("--requests-dir", type=Path, help="Export all review requests to a new directory.")

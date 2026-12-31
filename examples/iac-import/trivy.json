@@ -1,0 +1,29 @@
+{
+  "SchemaVersion": 2,
+  "ArtifactName": ".",
+  "ArtifactType": "filesystem",
+  "Results": [
+    {
+      "Target": "infra/Dockerfile",
+      "Class": "config",
+      "Type": "dockerfile",
+      "MisconfSummary": {"Successes": 2, "Failures": 1},
+      "Misconfigurations": [
+        {
+          "ID": "AVD-DS-0002",
+          "AVDID": "AVD-DS-0002",
+          "Status": "FAIL",
+          "Severity": "HIGH",
+          "Title": "Synthetic example, not actual scanner output",
+          "Message": "SYNTHETIC-CONFIG-DETAIL",
+          "CauseMetadata": {
+            "Resource": "SYNTHETIC-RESOURCE",
+            "StartLine": 2,
+            "EndLine": 2,
+            "Code": {"Lines": [{"Number": 2, "Content": "SYNTHETIC-CODE"}]}
+          }
+        }
+      ]
+    }
+  ]
+}

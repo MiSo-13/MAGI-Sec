@@ -12,8 +12,9 @@ scanners, fetching rules/databases, opening assessed files, or calling model API
 | Semgrep | SAST | Semgrep Code JSON results for authorized source path prefixes |
 | Trivy | SCA | Trivy schema 2 JSON vulnerability results (OS and language dependencies) |
 | Gitleaks | SECRETS | Metadata from authorized directory and Git-history JSON results |
+| Trivy config / Checkov | IAC | Authorized source configuration JSON results for supported frameworks |
 
-Semgrep Code, Trivy vulnerability and Gitleaks JSON formats are represented by local synthetic
+Semgrep Code, Trivy vulnerability, Gitleaks and IaC JSON formats are represented by local synthetic
 fixtures; the actual tool executables and real outputs have not yet been validated
 in this environment. Neither a tool match, a dependency version, a reported fix,
 nor matching detector opinions establishes confirmed exposure. Real scanner
@@ -30,7 +31,7 @@ symlink targets, image digests or network activity.
 **Nuclei:** use the exact HTTP(S) origin scope in the
 [existing Nuclei import guide](nuclei-import.md).
 
-**Semgrep and Gitleaks:** use `magi-artifact-scope/1` with `kind: source`, and explicitly
+**Semgrep, Gitleaks and IaC:** use `magi-artifact-scope/1` with `kind: source`, and explicitly
 approved relative POSIX path prefixes, under one externally approved repository
 root:
 
@@ -52,7 +53,7 @@ Use "." only when the entire relative project scope is authorized; overlapping
 prefixes or duplicate aliases are rejected. Absolute paths, Windows paths, traversal
 components, empty segments and ambiguous path syntax are not imported. Generate
 Semgrep and Gitleaks results relative to the approved checkout root; use separate scopes for
-different repositories. The importer neither resolves nor reads the paths.
+different repositories. The importer neither resolves nor reads the paths. [IaC adapters](iac-import.md) also require a declared original absolute scan root and validate reported paths against it.
 
 **Trivy:** use the same manifest schema with `kind: artifact`, exact
 `ArtifactName` and `ArtifactType` from the authorized scan. Prefer a pinned digest
@@ -138,7 +139,9 @@ magi-sec scan-import --tool nuclei \
 and the original Gitleaks JSON report. See the dedicated guide for examples and
 privacy/identity behavior.
 
-`--observed-at` is required for Semgrep, Trivy and Gitleaks because the importer does not
+[IaC import](iac-import.md) uses `--tool trivy-config` or `--tool checkov`, a source scope, `--source-root` and the original configuration report.
+
+`--observed-at` is required for Semgrep, Trivy, Gitleaks and IaC because the importer does not
 assume their scan timestamps are present or verified. Nuclei uses event timestamps.
 Engine and rules/database versions are operator declarations; if the report
 provides an engine version and it disagrees, a warning is recorded. The existing
@@ -171,6 +174,7 @@ They always have `provenance_verified: false`, `coverage: NOT_ATTESTED` and
   are warnings. Semgrep results without a category are accepted as unvalidated
   rule matches; supply an approved security ruleset.
 - Gitleaks discards raw secrets, match text, scanner prose, personal metadata and raw rule IDs outside a small fixed public allowlist. It publishes a source HMAC instead of plain source SHA-256, and uses scoped HMAC location identities for current-file and Git-history results. See [privacy semantics](gitleaks-import.md#privacy-and-review).
+- Trivy config and Checkov retain supported framework and failed-rule metadata, keyed report/root/resource identities, and separate reported pass/fail/skip/error counts; raw configuration is not forwarded. See [IaC semantics](iac-import.md).
 - Trivy retains the package name, installed version, ecosystem, advisory ID,
   scanner-declared fixed versions and status (e.g. "fixed" is a report label, not
   evidence your deployment is patched). Identity includes HMAC-protected artifact,
@@ -204,7 +208,7 @@ scanner observations cannot produce CONFIRMED even with two positive votes.
 ### Limits and failures
 
 - Scope manifests: 64 KiB, up to 512 selectors, no overlap or duplicates.
-- Semgrep/Trivy/Gitleaks input: 32 MiB, bounded arrays and up to 100,000 vulnerability/result
+- Semgrep/Trivy/Gitleaks/IaC input: 32 MiB, bounded arrays and up to 100,000 vulnerability/result
   records, 10,000 distinct candidates; up to 32 references/versions per candidate,
   five source pointers and 50 diagnostic samples. Malformed top-level JSON,
   duplicate keys, invalid scope, unsupported Trivy schema or any exceeded
@@ -220,10 +224,9 @@ scanner observations cannot produce CONFIRMED even with two positive votes.
 
 The tool-neutral contract is the integration boundary. Upcoming detector families
 should be optional and added where they complement the existing ones:
-infrastructure
-as code and configuration review (Trivy misconfiguration/Checkov), SBOM and
+SBOM and
 advisory applicability (CycloneDX/SPDX, OSV/vendor advisories), and controlled
-web/API verification. First validate real Semgrep, Trivy, Gitleaks and Nuclei output against
+web/API verification. First validate real Semgrep, Trivy, Gitleaks, Checkov and Nuclei output against
 safe positive and negative fixtures and ensure repeatability; no claim of real
 compatibility from synthetic format tests alone.
 
