@@ -6,7 +6,7 @@
 
 MAGI-Sec aims to help developers and security teams identify, evaluate, and verify security findings by combining three independent perspectives. Instead of treating an AI-generated claim as a confirmed vulnerability, it combines independent judgments, verifiable evidence, and a reproducible consensus policy.
 
-> **Development status:** Deterministic consensus core, portable review skill, offline verdict collector, experimental isolated CLI adapters and offline Nuclei, Semgrep, Trivy, Gitleaks and Checkov detector importers implemented (including Trivy config). [Manual review quickstart](docs/manual-review.md) · [Consensus policy](docs/consensus.md). Offline OSV advisory comparison for Trivy candidates and a sealed multi-source assessment workspace with opt-in bounded hosted batch review are implemented. Live hosted client verification, authoritative CVE applicability and live scanner execution remain release gates. See [automated review](docs/automated-review.md) for the experimental Linux runner and [multi-detector evidence import](docs/scanner-import.md) for the offline detector workflow.
+> **Development status:** Deterministic consensus core, portable review skill, offline verdict collector, experimental isolated CLI adapters and offline Nuclei, Semgrep, Trivy, Gitleaks and Checkov detector importers implemented (including Trivy config). [Manual review quickstart](docs/manual-review.md) · [Consensus policy](docs/consensus.md). Offline OSV advisory comparison for Trivy candidates and a sealed multi-source assessment workspace with opt-in bounded hosted batch review are implemented. The fixed Semgrep CE synthetic execution lab is implemented. Live hosted client verification, authoritative CVE applicability and constrained active scanner execution remain release gates. See [automated review](docs/automated-review.md) for the experimental Linux runner and [multi-detector evidence import](docs/scanner-import.md) for the offline detector workflow.
 
 ## The MAGI approach
 
@@ -111,6 +111,16 @@ report contract. It preserves detector provenance, scope and unvalidated
 candidate observations, and optionally batches review requests without
 launching scans or models. See the [multi-detector quickstart](docs/scanner-import.md).
 The original [Nuclei import](docs/nuclei-import.md) remains compatible. The [Gitleaks import](docs/gitleaks-import.md) accepts directory and Git-history JSON, without exporting secret values or raw report hashes. [IaC import](docs/iac-import.md) compares authorized source-configuration scanner observations with the same review contract, without exporting raw configuration.
+
+## Real Semgrep scanner acceptance lab
+
+On Linux, optionally install the pinned Semgrep CE CLI and run the fixed
+Python/Java syntax fixtures through MAGI's normal sealed assessment flow.
+The lab checks three expected matches and three nonmatches, then prepares
+three unvalidated candidate requests. It does not scan the caller's project
+or execute the snippets. See the [real scanner lab](docs/semgrep-lab.md) for
+installation, commands, execution boundaries and optional tests. Nuclei's
+constrained HTTP execution gate and actual model validation remain open.
 
 ## Responsible use
 

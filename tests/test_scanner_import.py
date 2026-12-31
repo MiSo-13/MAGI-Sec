@@ -107,6 +107,28 @@ class ScannerImportTests(unittest.TestCase):
         self.assertEqual(len(report.candidates), 1)
         self.assertTrue(report.has_warnings)
 
+    def test_modern_oss_no_validator_code_matches_remain_unvalidated(self):
+        base = self.semgrep["results"][0]
+        base["extra"].update(engine_kind="OSS", validation_state="NO_VALIDATOR")
+        base["extra"]["metadata"]["category"] = "security"
+        report = self.sast()
+        self.assertFalse(report.has_warnings)
+        self.assertEqual(len(report.candidates), 1)
+        self.assertEqual(report.candidates[0].evidence_validation, "UNVALIDATED")
+        for key, value in (("engine_kind", "PRO"), ("validation_state", "CONFIRMED_VALID"),
+                           ("validation_state", "CONFIRMED_INVALID"), ("validation_state", "VALIDATION_ERROR")):
+            changed = deepcopy(base)
+            changed["extra"][key] = value
+            self.semgrep["results"] = [changed]
+            report = self.sast()
+            self.assertEqual(report.counts["unsupported"], 1)
+            self.assertFalse(report.candidates)
+        for category in ("secrets", "correctness", None):
+            changed = deepcopy(base)
+            changed["extra"]["metadata"]["category"] = category
+            self.semgrep["results"] = [changed]
+            self.assertEqual(self.sast().counts["unsupported"], 1)
+
     def test_semgrep_errors_skips_and_version_mismatch(self):
         self.semgrep["errors"] = [{"message": "SYNTHETIC-SECRET-ERROR"}]
         self.semgrep["paths"]["skipped"] = [{"path": "private/file.py"}]

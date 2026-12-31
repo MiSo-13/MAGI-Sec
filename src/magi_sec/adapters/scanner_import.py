@@ -274,7 +274,17 @@ def import_semgrep(
             row = _object(row)
             extra = _object(row.get("extra"))
             metadata = _object(extra.get("metadata"), optional=True)
-            if "validation_state" in extra or metadata.get("category") not in (None, "security"):
+            # Modern CE Code JSON includes NO_VALIDATOR even for normal
+            # SAST findings. Allow that exact OSS/security combination only;
+            # other validation states and non-Code categories stay excluded.
+            # The field never grants MAGI evidence validation.
+            no_validator_code = (
+                extra.get("validation_state") == "NO_VALIDATOR"
+                and extra.get("engine_kind") == "OSS"
+                and metadata.get("category") == "security"
+            )
+            if (("validation_state" in extra and not no_validator_code)
+                    or metadata.get("category") not in (None, "security")):
                 inventory.warn("unsupported", ref)
                 continue
             ignored = extra.get("is_ignored", False)

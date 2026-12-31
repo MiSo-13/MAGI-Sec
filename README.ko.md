@@ -6,7 +6,7 @@
 
 MAGI-Sec은 하나의 AI 판단에 의존하지 않고 서로 다른 관점에서 취약점 후보를 탐색·검토하여, 독립적인 판단과 실제 검증 근거를 토대로 합의하는 오픈소스 프로젝트입니다.
 
-> **개발 상태:** 합의 코어, 공통 리뷰 스킬, 오프라인 결과 수집 CLI 및 실험적 독립 클라이언트 실행 어댑터 및 Nuclei·Semgrep·Trivy·Gitleaks·Checkov 오프라인 결과 수집(Trivy 설정 진단 포함)을 구현했습니다. [수동 리뷰 사용 방법](docs/manual-review.md) · [합의 엔진](docs/consensus.md). Trivy 후보의 OSV 권고 오프라인 대조와 다중 결과 통합 리뷰 워크스페이스 및 선택 후보의 실험적 자동 일괄 리뷰를 구현했습니다. 실제 호스티드 추론 검증, 공식 권고와 배포 환경의 교차 검증 및 스캐너 직접 실행은 이후 단계입니다. [자동 리뷰 가이드](docs/automated-review.md)
+> **개발 상태:** 합의 코어, 공통 리뷰 스킬, 오프라인 결과 수집 CLI 및 실험적 독립 클라이언트 실행 어댑터 및 Nuclei·Semgrep·Trivy·Gitleaks·Checkov 오프라인 결과 수집(Trivy 설정 진단 포함)을 구현했습니다. [수동 리뷰 사용 방법](docs/manual-review.md) · [합의 엔진](docs/consensus.md). Trivy 후보의 OSV 권고 오프라인 대조와 다중 결과 통합 리뷰 워크스페이스 및 선택 후보의 실험적 자동 일괄 리뷰를 구현했습니다. 내장 합성 소스의 실제 Semgrep CE 실행 검증을 구현했습니다. 실제 호스티드 추론 검증, 공식 권고와 배포 환경의 교차 검증 및 제약된 능동 스캐너 실행은 이후 단계입니다. [자동 리뷰 가이드](docs/automated-review.md)
 
 ## MAGI 합의 구조
 
@@ -143,6 +143,24 @@ AI 제공자 호환성 및 탐지 정확도는 아직 검증하지 않았습니�
 
 스캐너 직접 실행이나 외부 AI 호출은 발생하지 않으며 실제 취약점 판정과는 구분합니다.
 [다중 도구 가져오기 사용 방법](docs/scanner-import.md) · [기존 Nuclei 가져오기](docs/nuclei-import.md) · [Gitleaks 민감 정보 보호 가이드](docs/gitleaks-import.md) · [IaC 설정 진단 결과 수집](docs/iac-import.md)
+
+## 실제 Semgrep 도구 실행 검증
+
+Linux에서 선택적으로 Semgrep CE 1.190.0을 설치하면 Python/Java의 고정
+정적 분석 사례 6개(패턴 일치 3개, 비일치 3개)를 실행하고 기존 MAGI
+평가 워크스페이스를 생성할 수 있습니다. 실제 검사 결과를 가져와
+3개 미검증 후보의 리뷰 요청을 생성하며 9개 독립 판정 결과를 기대합니다.
+
+```bash
+magi-sec scanner-lab --tool semgrep \
+  --semgrep-bin .venv-semgrep/bin/semgrep \
+  --output-dir runs/semgrep-lab --round-id round-01
+```
+
+설치 및 HMAC 키 설정은 [Semgrep 실행 검증 가이드](docs/semgrep-lab.md)를
+참고하세요. 현재 이 명령은 내장 합성 소스만 분석하며 임의의
+레포지토리·실제 운영 환경 스캔, CVE 확정, AI 호출을 하지 않습니다.
+기존 CI에 Semgrep 설치를 추가하지 않습니다.
 
 ## 공개 보안 권고와 의존성 버전 대조
 
