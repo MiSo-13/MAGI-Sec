@@ -6,7 +6,7 @@
 
 MAGI-Sec aims to help developers and security teams identify, evaluate, and verify security findings by combining three independent perspectives. Instead of treating an AI-generated claim as a confirmed vulnerability, it combines independent judgments, verifiable evidence, and a reproducible consensus policy.
 
-> **Development status:** Deterministic consensus core, portable review skill, offline verdict collector, experimental isolated CLI adapters and offline Nuclei, Semgrep, Trivy, Gitleaks and Checkov detector importers implemented (including Trivy config). [Manual review quickstart](docs/manual-review.md) · [Consensus policy](docs/consensus.md). Offline OSV advisory comparison for Trivy candidates and a sealed multi-source assessment workspace with opt-in bounded hosted batch review are implemented. The fixed Semgrep CE synthetic execution lab is implemented. Live hosted client verification, authoritative CVE applicability and constrained active scanner execution remain release gates. See [automated review](docs/automated-review.md) for the experimental Linux runner and [multi-detector evidence import](docs/scanner-import.md) for the offline detector workflow.
+> **Development status:** Deterministic consensus core, portable review skill, offline verdict collector, experimental isolated CLI adapters and offline Nuclei, Semgrep, Trivy, Gitleaks and Checkov detector importers implemented (including Trivy config). [Manual review quickstart](docs/manual-review.md) · [Consensus policy](docs/consensus.md). Offline OSV advisory comparison for Trivy candidates and a sealed multi-source assessment workspace with opt-in bounded hosted batch review are implemented. The fixed Semgrep CE synthetic execution lab and constrained Nuclei HTTP fixture launcher are implemented; real isolated Nuclei execution remains unverified. Live hosted client verification, authoritative CVE applicability and constrained active scanner execution remain release gates. See [automated review](docs/automated-review.md) for the experimental Linux runner and [multi-detector evidence import](docs/scanner-import.md) for the offline detector workflow.
 
 ## The MAGI approach
 
@@ -119,8 +119,10 @@ Python/Java syntax fixtures through MAGI's normal sealed assessment flow.
 The lab checks three expected matches and three nonmatches, then prepares
 three unvalidated candidate requests. It does not scan the caller's project
 or execute the snippets. See the [real scanner lab](docs/semgrep-lab.md) for
-installation, commands, execution boundaries and optional tests. Nuclei's
-constrained HTTP execution gate and actual model validation remain open.
+installation, commands, execution boundaries and optional tests. The [Nuclei HTTP lab](docs/nuclei-lab.md) adds an opt-in isolated launcher
+for the pinned official engine and fixed benign loopback fixtures. Its
+network namespace preflight is fail-closed; actual isolated execution
+and actual model validation remain unverified.
 
 ## Responsible use
 

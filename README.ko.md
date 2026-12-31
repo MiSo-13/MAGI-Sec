@@ -6,7 +6,7 @@
 
 MAGI-Sec은 하나의 AI 판단에 의존하지 않고 서로 다른 관점에서 취약점 후보를 탐색·검토하여, 독립적인 판단과 실제 검증 근거를 토대로 합의하는 오픈소스 프로젝트입니다.
 
-> **개발 상태:** 합의 코어, 공통 리뷰 스킬, 오프라인 결과 수집 CLI 및 실험적 독립 클라이언트 실행 어댑터 및 Nuclei·Semgrep·Trivy·Gitleaks·Checkov 오프라인 결과 수집(Trivy 설정 진단 포함)을 구현했습니다. [수동 리뷰 사용 방법](docs/manual-review.md) · [합의 엔진](docs/consensus.md). Trivy 후보의 OSV 권고 오프라인 대조와 다중 결과 통합 리뷰 워크스페이스 및 선택 후보의 실험적 자동 일괄 리뷰를 구현했습니다. 내장 합성 소스의 실제 Semgrep CE 실행 검증을 구현했습니다. 실제 호스티드 추론 검증, 공식 권고와 배포 환경의 교차 검증 및 제약된 능동 스캐너 실행은 이후 단계입니다. [자동 리뷰 가이드](docs/automated-review.md)
+> **개발 상태:** 합의 코어, 공통 리뷰 스킬, 오프라인 결과 수집 CLI 및 실험적 독립 클라이언트 실행 어댑터 및 Nuclei·Semgrep·Trivy·Gitleaks·Checkov 오프라인 결과 수집(Trivy 설정 진단 포함)을 구현했습니다. [수동 리뷰 사용 방법](docs/manual-review.md) · [합의 엔진](docs/consensus.md). Trivy 후보의 OSV 권고 오프라인 대조와 다중 결과 통합 리뷰 워크스페이스 및 선택 후보의 실험적 자동 일괄 리뷰를 구현했습니다. 내장 합성 소스의 실제 Semgrep CE 실행 검증과 제약된 Nuclei HTTP 합성 테스트 실행 기반을 구현했습니다. Nuclei의 실제 격리 HTTP 실행 검증은 아직 완료되지 않았습니다. 실제 호스티드 추론 검증, 공식 권고와 배포 환경의 교차 검증 및 제약된 능동 스캐너 실행은 이후 단계입니다. [자동 리뷰 가이드](docs/automated-review.md)
 
 ## MAGI 합의 구조
 
@@ -161,6 +161,25 @@ magi-sec scanner-lab --tool semgrep \
 참고하세요. 현재 이 명령은 내장 합성 소스만 분석하며 임의의
 레포지토리·실제 운영 환경 스캔, CVE 확정, AI 호출을 하지 않습니다.
 기존 CI에 Semgrep 설치를 추가하지 않습니다.
+
+## 제약된 Nuclei HTTP 실행 검증
+
+Linux amd64의 고정 공식 Nuclei 3.11.1 바이너리와 Bubblewrap을 사용하는
+선택적 합성 테스트 실행 기반을 제공합니다. 사전 네트워크 격리 검사
+성공 시에만 내장 루프백 응답 2개를 대상으로 읽기 전용 고정 GET
+템플릿을 실행합니다.
+
+```bash
+magi-sec scanner-lab --tool nuclei \
+  --nuclei-bin /path/to/trusted/nuclei --allow-local-http \
+  --output-dir runs/nuclei-lab --round-id round-01
+```
+
+[설치 및 검증 가이드](docs/nuclei-lab.md)를 참고하세요. 실제 엔진 버전과
+템플릿 문법은 확인했지만 개발 환경의 네트워크 격리 권한 부족으로 HTTP
+스캔은 실행하지 않았습니다. 격리 미충족 시 실행을 차단하며, 운영 URL·
+임의 CVE 템플릿 실행, 실제 취약점 확정은 허용하지 않습니다.
+기존 CI에 Nuclei 설치나 신규 작업을 추가하지 않습니다.
 
 ## 공개 보안 권고와 의존성 버전 대조
 

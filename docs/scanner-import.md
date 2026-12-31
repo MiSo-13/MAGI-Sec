@@ -16,8 +16,10 @@ scanners, fetching rules/databases, opening assessed files, or calling model API
 
 The optional [Semgrep CE execution lab](semgrep-lab.md) validates actual
 Semgrep 1.190.0 output against a fixed synthetic Python/Java corpus. Trivy
-vulnerability, Gitleaks, IaC and Nuclei scanner executable acceptance gates
-remain open. Neither a tool match, a dependency version, a reported fix,
+vulnerability, Gitleaks, IaC and real isolated Nuclei HTTP scanner acceptance
+gates remain open. The [Nuclei fixture launcher](nuclei-lab.md) is implemented
+with a fail-closed namespace check, but no successful isolated HTTP scan has
+been observed yet. Neither a tool match, a dependency version, a reported fix,
 nor matching detector opinions establishes confirmed exposure. Real scanner
 integration, on-host source review and authoritative advisory applicability remain
 release gates.
