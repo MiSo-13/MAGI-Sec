@@ -1,0 +1,69 @@
+{
+  "schema_version": "magi-assessment-plan/1",
+  "assessment_id": "synthetic-multi-detector",
+  "round_id": "round-1",
+  "max_candidates": 32,
+  "sources": [
+    {
+      "source_id": "http",
+      "tool": "nuclei",
+      "input": "nuclei-import/results.jsonl",
+      "scope": "nuclei-import/scope.json",
+      "engine_version": "v3.4.10",
+      "rules_version": "synthetic-templates"
+    },
+    {
+      "source_id": "source",
+      "tool": "semgrep",
+      "input": "scanner-import/semgrep.json",
+      "scope": "scanner-import/semgrep-scope.json",
+      "engine_version": "1.100.0",
+      "rules_version": "synthetic-rules",
+      "observed_at": "2026-01-01T00:00:00Z"
+    },
+    {
+      "source_id": "dependencies",
+      "tool": "trivy",
+      "input": "advisory-check/trivy.json",
+      "scope": "advisory-check/scope.json",
+      "engine_version": "0.69.0",
+      "rules_version": "synthetic-db",
+      "observed_at": "2026-01-02T00:00:00Z",
+      "advisory": {
+        "input": "advisory-check/osv.json",
+        "retrieved_at": "2026-01-03T00:00:00Z",
+        "evaluated_at": "2026-01-04T00:00:00Z"
+      }
+    },
+    {
+      "source_id": "secrets",
+      "tool": "gitleaks",
+      "input": "gitleaks-import/dir.json",
+      "scope": "gitleaks-import/scope.json",
+      "engine_version": "8.30.1",
+      "rules_version": "synthetic-config",
+      "observed_at": "2026-01-01T00:00:00Z",
+      "gitleaks_mode": "dir"
+    },
+    {
+      "source_id": "trivy-iac",
+      "tool": "trivy-config",
+      "input": "iac-import/trivy.json",
+      "scope": "iac-import/scope.json",
+      "engine_version": "0.69.0",
+      "rules_version": "synthetic-config",
+      "observed_at": "2026-01-01T00:00:00Z",
+      "source_root": "/synthetic/project"
+    },
+    {
+      "source_id": "checkov-iac",
+      "tool": "checkov",
+      "input": "iac-import/checkov.json",
+      "scope": "iac-import/scope.json",
+      "engine_version": "3.2.1",
+      "rules_version": "synthetic-config",
+      "observed_at": "2026-01-01T00:00:00Z",
+      "source_root": "/synthetic/project"
+    }
+  ]
+}

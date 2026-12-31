@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
 from dataclasses import asdict
 import json
 import os
 from pathlib import Path
-import stat
 import sys
 
 from magi_sec.adapters.local_cli import LocalCLIAdapter
+from magi_sec.adapters.assessment_workspace import (
+    prepare_assessment, collect_assessment, render_assessment_markdown,
+)
+from magi_sec.adapters.document_io import open_regular_document, read_document
 from magi_sec.adapters.iac_import import import_checkov, import_trivy_config
 from magi_sec.adapters.osv_advisory import (
     MAX_ADVISORY_BYTES, compare_advisories, render_advisory_request,
@@ -40,28 +42,6 @@ from magi_sec.application.review import (
 from magi_sec.domain.models import AssessmentState, ParticipantRole
 from magi_sec.skill_install import SkillInstallError, install_skill
 
-
-@contextmanager
-def open_regular_document(path: Path):
-    """Open a regular file; reject special files and symlinks."""
-    if not stat.S_ISREG(path.lstat().st_mode):
-        raise ReviewInputError("input must be a regular file")
-    # O_NONBLOCK prevents a FIFO swap from blocking on POSIX.
-    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(path, flags | getattr(os, "O_BINARY", 0))
-    with os.fdopen(fd, "rb") as stream:
-        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-            raise ReviewInputError("input must be a regular file")
-        yield stream
-
-
-def read_document(path: Path) -> bytes:
-    """Read a bounded regular JSON file."""
-    with open_regular_document(path) as stream:
-        data = stream.read(MAX_INPUT_BYTES + 1)
-    if len(data) > MAX_INPUT_BYTES:
-        raise ReviewInputError("input exceeds size limit")
-    return data
 
 
 def _review(args: argparse.Namespace) -> int:
@@ -293,6 +273,35 @@ def _advisory_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _assessment_prepare(args: argparse.Namespace) -> int:
+    try:
+        key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
+        manifest = prepare_assessment(args.plan, args.output_dir, key)
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError):
+        print("magi-sec: invalid assessment plan or unavailable output directory", file=sys.stderr)
+        return 2
+    sys.stdout.write(json.dumps(manifest, ensure_ascii=True, indent=2) + "\n")
+    return 3 if manifest["has_warnings"] else 0
+
+
+def _assessment_collect(args: argparse.Namespace) -> int:
+    try:
+        key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
+        report = collect_assessment(args.run_dir, key)
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError):
+        print("magi-sec: prepared assessment missing or invalid", file=sys.stderr)
+        return 2
+    sys.stdout.write(render_assessment_markdown(report) if args.format == "markdown"
+                     else json.dumps(report, ensure_ascii=True, indent=2) + "\n")
+    return 3 if report["has_warnings"] else 0
+
+
 def _timeout(value: str) -> int:
     try:
         result = int(value)
@@ -375,6 +384,16 @@ def main(argv: list[str] | None = None) -> int:
     advisory.add_argument("--review-candidate")
     advisory.add_argument("--round-id")
     advisory.set_defaults(handler=_advisory_check)
+
+    prepare = subparsers.add_parser("assessment-prepare", help="Prepare a sealed offline multi-detector review bundle.")
+    prepare.add_argument("--plan", required=True, type=Path)
+    prepare.add_argument("--output-dir", required=True, type=Path)
+    prepare.set_defaults(handler=_assessment_prepare)
+
+    collect = subparsers.add_parser("assessment-collect", help="Collect local independent verdicts from a prepared bundle.")
+    collect.add_argument("--run-dir", required=True, type=Path)
+    collect.add_argument("--format", choices=("json", "markdown"), default="json")
+    collect.set_defaults(handler=_assessment_collect)
 
     args = parser.parse_args(argv)
     return args.handler(args)

@@ -6,7 +6,7 @@
 
 MAGI-Sec은 하나의 AI 판단에 의존하지 않고 서로 다른 관점에서 취약점 후보를 탐색·검토하여, 독립적인 판단과 실제 검증 근거를 토대로 합의하는 오픈소스 프로젝트입니다.
 
-> **개발 상태:** 합의 코어, 공통 리뷰 스킬, 오프라인 결과 수집 CLI 및 실험적 독립 클라이언트 실행 어댑터 및 Nuclei·Semgrep·Trivy·Gitleaks·Checkov 오프라인 결과 수집(Trivy 설정 진단 포함)을 구현했습니다. [수동 리뷰 사용 방법](docs/manual-review.md) · [합의 엔진](docs/consensus.md). Trivy 후보의 OSV 권고 오프라인 대조를 구현했습니다. 실제 호스티드 추론 검증, 공식 권고와 배포 환경의 교차 검증 및 스캐너 직접 실행은 이후 단계입니다. [자동 리뷰 가이드](docs/automated-review.md)
+> **개발 상태:** 합의 코어, 공통 리뷰 스킬, 오프라인 결과 수집 CLI 및 실험적 독립 클라이언트 실행 어댑터 및 Nuclei·Semgrep·Trivy·Gitleaks·Checkov 오프라인 결과 수집(Trivy 설정 진단 포함)을 구현했습니다. [수동 리뷰 사용 방법](docs/manual-review.md) · [합의 엔진](docs/consensus.md). Trivy 후보의 OSV 권고 오프라인 대조와 다중 결과 통합 리뷰 워크스페이스를 구현했습니다. 실제 호스티드 추론 검증, 공식 권고와 배포 환경의 교차 검증 및 스캐너 직접 실행은 이후 단계입니다. [자동 리뷰 가이드](docs/automated-review.md)
 
 ## MAGI 합의 구조
 
@@ -75,6 +75,10 @@ magi-sec run --request examples/manual-review/request.json --client codex --allo
 `--client claude`를 지정하면 Claude Code만 사용하며, `--auditor claude`처럼 역할별 혼합 구성이 가능합니다.
 현재 구현은 허가된 요청 데이터만 전송하는 도구 비활성 텍스트 리뷰로, 소스 자동 탐색이나 스캔은 하지 않습니다.
 실제 모델 추론과 전체 호환성은 아직 검증하지 않았습니다. [상세 사용 방법 및 제약](docs/automated-review.md)
+
+## 통합 보안 평가 워크플로
+
+`magi-sec assessment-prepare`로 여러 보안 도구의 승인된 결과를 하나의 계획에 등록하고 후보별 MAGI 리뷰 요청을 생성합니다. 독립 세션의 결과를 수집해 `magi-sec assessment-collect`로 JSON/Markdown 통합 보고서를 생성할 수 있습니다. 현재 두 명령은 오프라인이며 스캐너·AI를 직접 실행하지 않습니다. [사용 방법 및 합성 예제](docs/assessment-workflow.md)
 
 ## 다양한 보안 도구의 기존 점검 결과 가져오기
 

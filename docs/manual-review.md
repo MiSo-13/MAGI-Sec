@@ -6,6 +6,8 @@ launch agents, attest session isolation, execute tests, send requests to any pro
 or scan a target. Use synthetic or explicitly authorized, minimized inputs; redact
 any secrets, customer data and sensitive source excerpts before supplying them.
 
+For several detector sources and candidate requests, use the [integrated offline assessment workflow](assessment-workflow.md). Each participant still receives just one scoped request; prepare/collect does not launch or isolate the sessions.
+
 ## 1. Install the project and shared skill
 
 From a trusted MAGI-Sec checkout with Python 3.12+:

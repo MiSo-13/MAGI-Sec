@@ -21,6 +21,8 @@ nor matching detector opinions establishes confirmed exposure. Real scanner
 integration, on-host source review and authoritative advisory applicability remain
 release gates.
 
+For a single assessment combining multiple authorized inputs and optional OSV comparison, use [assessment preparation and collection](assessment-workflow.md). The single-detector commands remain supported.
+
 ## 1. Configure one scope per scan
 
 Use a non-sensitive asset alias, scope ID and approval reference. These manifests
