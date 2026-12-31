@@ -6,7 +6,7 @@
 
 MAGI-Sec은 하나의 AI 판단에 의존하지 않고 서로 다른 관점에서 취약점 후보를 탐색·검토하여, 독립적인 판단과 실제 검증 근거를 토대로 합의하는 오픈소스 프로젝트입니다.
 
-> **개발 상태:** 합의 코어, 공통 리뷰 스킬, 오프라인 결과 수집 CLI 및 실험적 독립 클라이언트 실행 어댑터 및 Nuclei·Semgrep·Trivy 오프라인 결과 수집을 구현했습니다. [수동 리뷰 사용 방법](docs/manual-review.md) · [합의 엔진](docs/consensus.md). Trivy 후보의 OSV 권고 오프라인 대조를 구현했습니다. 실제 호스티드 추론 검증, 공식 권고와 배포 환경의 교차 검증 및 스캐너 직접 실행은 이후 단계입니다. [자동 리뷰 가이드](docs/automated-review.md)
+> **개발 상태:** 합의 코어, 공통 리뷰 스킬, 오프라인 결과 수집 CLI 및 실험적 독립 클라이언트 실행 어댑터 및 Nuclei·Semgrep·Trivy·Gitleaks 오프라인 결과 수집을 구현했습니다. [수동 리뷰 사용 방법](docs/manual-review.md) · [합의 엔진](docs/consensus.md). Trivy 후보의 OSV 권고 오프라인 대조를 구현했습니다. 실제 호스티드 추론 검증, 공식 권고와 배포 환경의 교차 검증 및 스캐너 직접 실행은 이후 단계입니다. [자동 리뷰 가이드](docs/automated-review.md)
 
 ## MAGI 합의 구조
 
@@ -85,9 +85,10 @@ magi-sec run --request examples/manual-review/request.json --client codex --allo
 | Nuclei | DAST | HTTP(S) JSONL 탐지 결과 |
 | Semgrep | SAST | 소스코드 보안 규칙 결과(JSON) |
 | Trivy | SCA | OS·라이브러리·컨테이너 취약점 결과(JSON) |
+| Gitleaks | Secrets | 현재 파일·Git 이력 비밀 정보 탐지 결과(JSON), 비밀 값 제외 |
 
 스캐너 직접 실행이나 외부 AI 호출은 발생하지 않으며 실제 취약점 판정과는 구분합니다.
-[다중 도구 가져오기 사용 방법](docs/scanner-import.md) · [기존 Nuclei 가져오기](docs/nuclei-import.md)
+[다중 도구 가져오기 사용 방법](docs/scanner-import.md) · [기존 Nuclei 가져오기](docs/nuclei-import.md) · [Gitleaks 민감 정보 보호 가이드](docs/gitleaks-import.md)
 
 ## 공개 보안 권고와 의존성 버전 대조
 

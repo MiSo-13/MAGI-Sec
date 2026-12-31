@@ -6,7 +6,7 @@
 
 MAGI-Sec aims to help developers and security teams identify, evaluate, and verify security findings by combining three independent perspectives. Instead of treating an AI-generated claim as a confirmed vulnerability, it combines independent judgments, verifiable evidence, and a reproducible consensus policy.
 
-> **Development status:** Deterministic consensus core, portable review skill, offline verdict collector, experimental isolated CLI adapters and offline Nuclei, Semgrep and Trivy detector importers implemented. [Manual review quickstart](docs/manual-review.md) · [Consensus policy](docs/consensus.md). Offline OSV advisory comparison for Trivy candidates is implemented. Live hosted client verification, authoritative CVE applicability and live scanner execution remain release gates. See [automated review](docs/automated-review.md) for the experimental Linux runner and [multi-detector evidence import](docs/scanner-import.md) for the offline detector workflow.
+> **Development status:** Deterministic consensus core, portable review skill, offline verdict collector, experimental isolated CLI adapters and offline Nuclei, Semgrep, Trivy and Gitleaks detector importers implemented. [Manual review quickstart](docs/manual-review.md) · [Consensus policy](docs/consensus.md). Offline OSV advisory comparison for Trivy candidates is implemented. Live hosted client verification, authoritative CVE applicability and live scanner execution remain release gates. See [automated review](docs/automated-review.md) for the experimental Linux runner and [multi-detector evidence import](docs/scanner-import.md) for the offline detector workflow.
 
 ## The MAGI approach
 
@@ -76,11 +76,11 @@ These steps install the library and CLI and run regression tests. Try the [manua
 ## Import existing security scanner results
 
 The shared `magi-sec scan-import` command imports Nuclei (DAST), Semgrep
-Code (SAST) and Trivy vulnerability (SCA) result files into one versioned
+Code (SAST), Trivy vulnerability (SCA) and Gitleaks (secret discovery) result files into one versioned
 report contract. It preserves detector provenance, scope and unvalidated
 candidate observations, and optionally batches review requests without
 launching scans or models. See the [multi-detector quickstart](docs/scanner-import.md).
-The original [Nuclei import](docs/nuclei-import.md) remains compatible.
+The original [Nuclei import](docs/nuclei-import.md) remains compatible. The [Gitleaks import](docs/gitleaks-import.md) accepts directory and Git-history JSON, without exporting secret values or raw report hashes.
 
 ## Responsible use
 

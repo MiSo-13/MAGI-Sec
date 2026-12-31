@@ -7,7 +7,7 @@ This is a proposed sequence, not a release commitment.
 | 0 — Foundation | Public documentation, policies, package skeleton, CI and contribution workflow | Repository checks pass; maintainers review the architecture |
 | 1 — Consensus core (implemented; merged, remote CI not verified) | Typed candidate/evidence/assessment models, deterministic 3-participant policy, complete vote and evidence unit tests | All consensus cases pass; no AI provider or live target required |
 | 2 — Orchestration and skills (2A, experimental 2B adapters implemented; live gate pending) | Offline collector and canonical skill/installer (2A); independent participant execution and real-client verification (2B); canonical skills, Codex and Claude Code installation paths, real client adapters and mock provider, bounded local inputs and report contract | Synthetic isolated run; real Codex-only, Claude-only and mixed compatibility checks documented |
-| 3 — Verification harness (3A–3C initial offline detector/advisory work implemented; live gates pending) | Exact HTTP(S) origin import scope, pseudonymized Nuclei JSONL import and candidate batch export (3A); provider-neutral Semgrep/Trivy/Nuclei import (3B); offline OSV advisory version comparison (3C), authoritative advisory applicability and constrained real scanner integrations (pending), synthetic API/auth/file fixtures | Scope, redaction, budget and failure tests pass; local benign Nuclei positive/negative integration verified |
+| 3 — Verification harness (3A–3D initial offline detector/advisory work implemented; live gates pending) | Exact HTTP(S) origin import scope, pseudonymized Nuclei JSONL import and candidate batch export (3A); provider-neutral Semgrep/Trivy/Nuclei import (3B); offline OSV advisory version comparison (3C), metadata-only Gitleaks import (3D), authoritative advisory applicability and constrained real scanner integrations (pending), synthetic API/auth/file fixtures | Scope, redaction, budget and failure tests pass; local benign Nuclei positive/negative integration verified |
 | 4 — Practical CLI and evaluation | Clean installation, stable CLI/configuration, JSON/Markdown outputs, optional additional providers, realistic Spring/Django synthetic examples and evaluation corpus | End-to-end workflow, real client and detector release gates; reproducible evaluation with coverage and false positives reported |
 | 5 — Ecosystem | Packaging, integration guidance, SARIF/CI support, optional MCP adapter, extension author docs | Release-readiness and security review |
 
@@ -18,7 +18,6 @@ For enterprise use, prioritize the [multi-detector workflow](scanner-import.md),
 and vulnerable fixtures, auditable execution budgets and retest/reporting.
 Do not advertise production readiness until these gates are demonstrably met.
 
-Planned complementary integrations: metadata-only secret detection (Gitleaks),
-IaC/configuration (Trivy misconfiguration/Checkov), SBOM and authoritative OSV/vendor advisory
+After [metadata-only Gitleaks import](gitleaks-import.md), planned complementary integrations: IaC/configuration (Trivy misconfiguration/Checkov), SBOM and authoritative OSV/vendor advisory
 applicability, followed by controlled API/auth verification. Add real execution
 and secure/vulnerable fixtures before claiming support; the core remains tool-neutral.

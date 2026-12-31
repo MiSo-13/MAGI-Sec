@@ -1,0 +1,6 @@
+title = "MAGI-Sec synthetic marker acceptance test (not a production ruleset)"
+
+[[rules]]
+id = "magi-synthetic-marker"
+description = "Harmless marker for local integration testing"
+regex = '''MAGI_SYNTHETIC_MARKER_[A-Z]{4}'''
