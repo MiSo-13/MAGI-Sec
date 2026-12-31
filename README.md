@@ -100,8 +100,11 @@ magi-sec benchmark-evaluate --run-dir runs/django-benchmark --format markdown
 ```
 
 See the [Django benchmark guide](docs/django-benchmark.md) for setup, the
-shared HMAC key and hosted preview. Actual AI/scanner accuracy and production
-coverage remain unverified.
+shared HMAC key and hosted preview. The optional [Spring API benchmark](docs/spring-benchmark.md)
+uses real Spring Boot configuration, MVC and Spring Security JWT handling on
+12 fixed in-process policy fixtures. It requires a trusted Java installation
+and separately prepared, hash-locked libraries. No server or user application
+is started. Actual AI accuracy and production coverage remain unverified.
 
 ## Import existing security scanner results
 

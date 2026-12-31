@@ -136,6 +136,15 @@ must exactly match on evaluation; no fallback to test doubles is allowed.
 This worker is process isolation for trusted code, not an OS sandbox for
 untrusted applications. The default corpus requires no framework extra.
 
+The optional [Spring API corpus](spring-benchmark.md) adds another distinct
+allowlisted scope. The actual Spring MVC and Security filter chain, Boot
+Jackson auto-configuration and JWT decoder run within fixed fresh mock servlet
+contexts. The Java source and exact hash-locked libraries are copied privately;
+the fixed compiler and worker processes are separately bounded. The source and
+dependency lock digests and runtime versions are sealed and revalidated.
+No user application, network listener, credentials or fallback is allowed.
+Evidence authority remains confined to these fixed fixtures.
+
 ## Outputs and evaluation
 
 Plan a versioned JSON finding/report schema, Markdown reports and later SARIF export. Measure detection and false-positive rates, abstention/coverage, evidence correctness and agreement; evaluate against a labeled synthetic corpus including secure cases. Run deterministic consensus tests separately from nondeterministic model evaluations.

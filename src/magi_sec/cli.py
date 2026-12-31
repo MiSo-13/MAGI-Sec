@@ -585,8 +585,8 @@ def main(argv: list[str] | None = None) -> int:
     benchmark_prepare = subparsers.add_parser("benchmark-prepare", help="Prepare the fixed local security fixture corpus.")
     benchmark_prepare.add_argument("--output-dir", required=True, type=Path)
     benchmark_prepare.add_argument("--round-id", required=True)
-    benchmark_prepare.add_argument("--corpus", choices=("local", "django"), default="local",
-                                   help="Fixed fixture corpus (django requires the django-lab extra).")
+    benchmark_prepare.add_argument("--corpus", choices=("local", "django", "spring"), default="local",
+                                   help="Fixed fixture corpus (django requires django-lab; spring requires locked Java libraries).")
     benchmark_prepare.set_defaults(handler=_benchmark_prepare)
     benchmark_evaluate = subparsers.add_parser("benchmark-evaluate", help="Recheck local fixtures and score independent verdicts.")
     benchmark_evaluate.add_argument("--run-dir", required=True, type=Path)

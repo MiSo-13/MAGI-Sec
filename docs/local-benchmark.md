@@ -14,8 +14,9 @@ isolated hosted reviewer after explicit transfer consent. All local fixture
 operations are defined by the installed corpus and cannot be extended by a
 JSON review request. This is the default `--corpus local`. The optional
 [Django/DRF corpus](django-benchmark.md) uses real framework components with
-a distinct scope and runtime-bound manifest. Spring Boot fixtures and actual
-scanner/AI acceptance tests remain future work.
+a distinct scope and runtime-bound manifest. The optional [Spring API corpus](spring-benchmark.md)
+uses real MockMvc and Spring Security with a source and dependency-lock-bound
+manifest. Actual hosted AI and broader scanner acceptance remain separate gates.
 
 ## Corpus and oracle
 
@@ -279,6 +280,7 @@ model accuracy was established; the real-client gate remains required.
 
 Default CI remains the existing single Python test job, with synthetic hosted
 client responses only. Optional real Django/DRF integration tests run when
-the extra is installed. Additional framework fixtures, real detectors,
+the extra is installed; the real Spring integration runs only when the locked
+Java libraries are explicitly selected. Additional framework fixtures, real detectors,
 authorized hosted reviewer runs and larger diverse, blinded evaluation
 corpora are required before production claims.

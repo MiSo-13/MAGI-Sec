@@ -29,3 +29,6 @@ Issues = "https://github.com/MiSo-13/MAGI-Sec/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"magi_sec.adapters" = ["spring_lab/*.java", "spring_lab/*.json", "spring_lab/*.xml"]

@@ -26,7 +26,8 @@ from magi_sec.domain.models import (
 
 from .document_io import read_document, require_directory, write_new_document
 from .django_fixtures import run_django_corpus, runtime_valid
-from .fixture_corpus import DJANGO_CORPUS, LOCAL_CORPUS, FixtureCorpus, corpus_by_name, corpus_by_version
+from .spring_fixtures import run_spring_corpus, runtime_valid as spring_runtime_valid
+from .fixture_corpus import DJANGO_CORPUS, LOCAL_CORPUS, SPRING_CORPUS, FixtureCorpus, corpus_by_name, corpus_by_version
 from .local_fixtures import FixtureCase, FixtureResult, execute_fixture
 
 MANIFEST_SCHEMA = "magi-benchmark-manifest/1"
@@ -74,13 +75,17 @@ def _execute_corpus(corpus: FixtureCorpus) -> tuple[dict[str, FixtureResult], di
         return {case.case_id: execute_fixture(case) for case in corpus.cases}, None
     if corpus == DJANGO_CORPUS:
         return run_django_corpus()
+    if corpus == SPRING_CORPUS:
+        return run_spring_corpus()
     raise DetectorInputError("unsupported benchmark corpus")
 
 
 def _manifest_runtime_valid(manifest: dict, corpus: FixtureCorpus) -> bool:
     if corpus == LOCAL_CORPUS:
         return "runtime" not in manifest
-    return corpus == DJANGO_CORPUS and runtime_valid(manifest.get("runtime"))
+    if corpus == DJANGO_CORPUS:
+        return runtime_valid(manifest.get("runtime"))
+    return corpus == SPRING_CORPUS and spring_runtime_valid(manifest.get("runtime"))
 
 
 def prepare_benchmark(destination: Path, key: bytes, round_id: str, *, corpus_name: str = "local") -> dict:
