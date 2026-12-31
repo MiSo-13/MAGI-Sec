@@ -4,33 +4,26 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
-import hmac
 import ipaddress
-import json
 import re
 from urllib.parse import urlsplit
 
+from magi_sec.application.detector_identity import (
+    DetectorInputError, fingerprint, parse_fingerprint_key, safe_label,
+)
 from magi_sec.application.review import ReviewInputError, decode_object
 
 SCOPE_SCHEMA = "magi-nuclei-scope/1"
 MAX_SCOPE_ASSETS = 512
 MAX_URL_LENGTH = 8192
-_LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 _DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 
-class NucleiInputError(ValueError):
-    """Input is not valid for the bounded offline import."""
+NucleiInputError = DetectorInputError  # Backward-compatible adapter error name.
 
 
 class OriginConflict(NucleiInputError):
     """Nuclei identity fields disagree; do not infer redirect authorization."""
-
-
-def safe_label(value: object) -> str:
-    if not isinstance(value, str) or not _LABEL.fullmatch(value):
-        raise NucleiInputError("invalid scope or asset label")
-    return value
 
 
 def _url_text(value: object) -> str:
@@ -194,17 +187,3 @@ def parse_scope(raw: bytes) -> NucleiScope:
         safe_label(data["scope_id"]), safe_label(data["authorization_ref"]),
         tuple(assets), hashlib.sha256(raw).hexdigest(),
     )
-
-
-def parse_fingerprint_key(value: str | None) -> bytes:
-    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", value):
-        raise NucleiInputError("MAGI_EVIDENCE_HMAC_KEY must be 64 hexadecimal characters")
-    return bytes.fromhex(value)
-
-
-def fingerprint(key: bytes, *parts: object) -> str:
-    """Keyed stable identity; raw origin, path and parameter names never leave."""
-    return hmac.new(
-        key, json.dumps(parts, ensure_ascii=True, separators=(",", ":")).encode("ascii"),
-        hashlib.sha256,
-    ).hexdigest()

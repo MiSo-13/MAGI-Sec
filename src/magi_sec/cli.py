@@ -12,6 +12,12 @@ import stat
 import sys
 
 from magi_sec.adapters.local_cli import LocalCLIAdapter
+from magi_sec.adapters.artifact_scope import parse_artifact_scope
+from magi_sec.adapters.scanner_import import MAX_JSON_BYTES, import_semgrep, import_trivy, normalize_nuclei
+from magi_sec.application.detector_identity import DetectorInputError
+from magi_sec.application.detector_report import (
+    export_detector_requests, render_detector_report, render_detector_request,
+)
 from magi_sec.adapters.nuclei_import import (
     MAX_FILE_BYTES, export_review_requests, has_import_warnings, import_nuclei,
     render_import_json, render_review_request,
@@ -181,6 +187,56 @@ def _nuclei_import(args: argparse.Namespace) -> int:
     return 0
 
 
+def _scan_import(args: argparse.Namespace) -> int:
+    selected = args.review_candidate is not None or args.requests_dir is not None
+    if selected != (args.round_id is not None):
+        print("magi-sec: review export requires a round ID", file=sys.stderr)
+        return 2
+    if (args.tool != "nuclei") != (args.observed_at is not None):
+        print("magi-sec: --observed-at is required for Semgrep/Trivy and not used for Nuclei",
+              file=sys.stderr)
+        return 2
+    try:
+        key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
+        scope_bytes = read_document(args.scope)
+        with open_regular_document(args.input) as source:
+            limit = MAX_FILE_BYTES if args.tool == "nuclei" else MAX_JSON_BYTES
+            if os.fstat(source.fileno()).st_size > limit:
+                raise DetectorInputError("scanner input size limit exceeded")
+            if args.tool == "nuclei":
+                report = normalize_nuclei(import_nuclei(
+                    source, parse_scope(scope_bytes), key, engine_version=args.engine_version,
+                    template_version=args.rules_version,
+                ))
+            else:
+                raw = source.read(limit + 1)
+                importer = import_semgrep if args.tool == "semgrep" else import_trivy
+                kind = "source" if args.tool == "semgrep" else "artifact"
+                report = importer(
+                    raw, parse_artifact_scope(scope_bytes, kind), key,
+                    engine_version=args.engine_version, rules_version=args.rules_version,
+                    observed_at=args.observed_at,
+                )
+        if args.review_candidate is not None:
+            output = render_detector_request(report, args.review_candidate, args.round_id)
+        else:
+            output = render_detector_report(report)
+            if args.requests_dir is not None:
+                export_detector_requests(report, args.requests_dir, args.round_id)
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError):
+        print("magi-sec: scan input unreadable or output directory unavailable; no existing output overwritten",
+              file=sys.stderr)
+        return 2
+    sys.stdout.write(output)
+    if report.has_warnings:
+        print("magi-sec: detector import has warnings; inspect counts and diagnostics", file=sys.stderr)
+        return 3
+    return 0
+
+
 def _timeout(value: str) -> int:
     try:
         result = int(value)
@@ -234,6 +290,19 @@ def main(argv: list[str] | None = None) -> int:
     exports.add_argument("--requests-dir", type=Path, help="Export all review requests into a new directory.")
     nuclei.add_argument("--round-id", help="Required for review request export.")
     nuclei.set_defaults(handler=_nuclei_import)
+
+    scan = subparsers.add_parser("scan-import", help="Normalize authorized detector results offline.")
+    scan.add_argument("--tool", choices=("nuclei", "semgrep", "trivy"), required=True)
+    scan.add_argument("--input", required=True, type=Path)
+    scan.add_argument("--scope", required=True, type=Path)
+    scan.add_argument("--engine-version", required=True, help="Operator-declared scanner version.")
+    scan.add_argument("--rules-version", required=True, help="Declared rule, template or vulnerability DB revision.")
+    scan.add_argument("--observed-at", help="Operator-declared scan timestamp with timezone (Semgrep/Trivy).")
+    scan_exports = scan.add_mutually_exclusive_group()
+    scan_exports.add_argument("--review-candidate", help="Emit one candidate as a MAGI review request.")
+    scan_exports.add_argument("--requests-dir", type=Path, help="Export all review requests to a new directory.")
+    scan.add_argument("--round-id", help="Required for review request export.")
+    scan.set_defaults(handler=_scan_import)
 
     args = parser.parse_args(argv)
     return args.handler(args)

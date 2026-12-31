@@ -7,13 +7,18 @@ This is a proposed sequence, not a release commitment.
 | 0 — Foundation | Public documentation, policies, package skeleton, CI and contribution workflow | Repository checks pass; maintainers review the architecture |
 | 1 — Consensus core (implemented; merged, remote CI not verified) | Typed candidate/evidence/assessment models, deterministic 3-participant policy, complete vote and evidence unit tests | All consensus cases pass; no AI provider or live target required |
 | 2 — Orchestration and skills (2A, experimental 2B adapters implemented; live gate pending) | Offline collector and canonical skill/installer (2A); independent participant execution and real-client verification (2B); canonical skills, Codex and Claude Code installation paths, real client adapters and mock provider, bounded local inputs and report contract | Synthetic isolated run; real Codex-only, Claude-only and mixed compatibility checks documented |
-| 3 — Verification harness (3A offline import implemented; live gates pending) | Exact HTTP(S) origin import scope, pseudonymized Nuclei JSONL import and candidate batch export (3A); advisory applicability and constrained Nuclei runner (3B), synthetic API/auth/file fixtures | Scope, redaction, budget and failure tests pass; local benign Nuclei positive/negative integration verified |
+| 3 — Verification harness (3A & 3B offline multi-detector import implemented; live gates pending) | Exact HTTP(S) origin import scope, pseudonymized Nuclei JSONL import and candidate batch export (3A); provider-neutral Semgrep/Trivy/Nuclei import (3B); advisory applicability and constrained real scanner integrations (3C), synthetic API/auth/file fixtures | Scope, redaction, budget and failure tests pass; local benign Nuclei positive/negative integration verified |
 | 4 — Practical CLI and evaluation | Clean installation, stable CLI/configuration, JSON/Markdown outputs, optional additional providers, realistic Spring/Django synthetic examples and evaluation corpus | End-to-end workflow, real client and detector release gates; reproducible evaluation with coverage and false positives reported |
 | 5 — Ecosystem | Packaging, integration guidance, SARIF/CI support, optional MCP adapter, extension author docs | Release-readiness and security review |
 
 See the [product requirements and release acceptance criteria](requirements.md). The pure [consensus core](consensus.md) is implemented with local deterministic regression tests; remote CI verification remains separate. Stage 2A introduces the [manual review workflow](manual-review.md). Stage 2B introduces [experimental isolated CLI adapters](automated-review.md). Real authorized client inference and skill invocation checks remain required before asserting interoperability. The initial three roles, status semantics and evidence rules are described in [architecture](architecture.md). Revisit changes to consensus or execution authority before implementation.
 
-For enterprise use, prioritize the [offline Nuclei workflow](nuclei-import.md),
+For enterprise use, prioritize the [multi-detector workflow](scanner-import.md),
 authoritative CVE applicability, real client/scanner acceptance on approved secure
 and vulnerable fixtures, auditable execution budgets and retest/reporting.
 Do not advertise production readiness until these gates are demonstrably met.
+
+Planned complementary integrations: metadata-only secret detection (Gitleaks),
+IaC/configuration (Trivy misconfiguration/Checkov), SBOM and OSV/vendor advisory
+applicability, followed by controlled API/auth verification. Add real execution
+and secure/vulnerable fixtures before claiming support; the core remains tool-neutral.

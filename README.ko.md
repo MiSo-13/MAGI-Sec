@@ -6,7 +6,7 @@
 
 MAGI-Sec은 하나의 AI 판단에 의존하지 않고 서로 다른 관점에서 취약점 후보를 탐색·검토하여, 독립적인 판단과 실제 검증 근거를 토대로 합의하는 오픈소스 프로젝트입니다.
 
-> **개발 상태:** 합의 코어, 공통 리뷰 스킬, 오프라인 결과 수집 CLI 및 실험적 독립 클라이언트 실행 어댑터 및 Nuclei JSONL 결과 가져오기를 구현했습니다. [수동 리뷰 사용 방법](docs/manual-review.md) · [합의 엔진](docs/consensus.md). 실제 호스티드 추론 검증, CVE 영향 여부 검증 및 Nuclei 직접 실행은 이후 단계입니다. [자동 리뷰 가이드](docs/automated-review.md)
+> **개발 상태:** 합의 코어, 공통 리뷰 스킬, 오프라인 결과 수집 CLI 및 실험적 독립 클라이언트 실행 어댑터 및 Nuclei·Semgrep·Trivy 오프라인 결과 수집을 구현했습니다. [수동 리뷰 사용 방법](docs/manual-review.md) · [합의 엔진](docs/consensus.md). 실제 호스티드 추론 검증, CVE 영향 여부 검증 및 Nuclei 직접 실행은 이후 단계입니다. [자동 리뷰 가이드](docs/automated-review.md)
 
 ## MAGI 합의 구조
 
@@ -76,12 +76,18 @@ magi-sec run --request examples/manual-review/request.json --client codex --allo
 현재 구현은 허가된 요청 데이터만 전송하는 도구 비활성 텍스트 리뷰로, 소스 자동 탐색이나 스캔은 하지 않습니다.
 실제 모델 추론과 전체 호환성은 아직 검증하지 않았습니다. [상세 사용 방법 및 제약](docs/automated-review.md)
 
-## 기존 Nuclei 점검 결과 가져오기
+## 다양한 보안 도구의 기존 점검 결과 가져오기
 
-`magi-sec nuclei-import`로 기존 승인된 점검 결과(JSONL)를 입력하고 정확한 자산 범위,
-도구·템플릿 버전 및 로컬 HMAC 키를 지정하면 중복 후보 정리, 원본 민감 데이터 제외,
-자산별 결과 집계와 리뷰 요청 일괄 생성이 가능합니다. 스캐너를 실행하거나 외부 AI에
-데이터를 전송하지 않습니다. [Nuclei 가져오기 사용 방법](docs/nuclei-import.md)
+`magi-sec scan-import`는 아래 도구의 승인된 결과를 공통 보고서와 MAGI 리뷰 요청으로 변환합니다.
+
+| 도구 | 분석 영역 | 현재 지원 범위 |
+| --- | --- | --- |
+| Nuclei | DAST | HTTP(S) JSONL 탐지 결과 |
+| Semgrep | SAST | 소스코드 보안 규칙 결과(JSON) |
+| Trivy | SCA | OS·라이브러리·컨테이너 취약점 결과(JSON) |
+
+스캐너 직접 실행이나 외부 AI 호출은 발생하지 않으며 실제 취약점 판정과는 구분합니다.
+[다중 도구 가져오기 사용 방법](docs/scanner-import.md) · [기존 Nuclei 가져오기](docs/nuclei-import.md)
 
 ## 참여 및 라이선스
 

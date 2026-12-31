@@ -18,7 +18,7 @@ Official references: [Codex skills and installation](https://developers.openai.c
 
 ## R2 — Nuclei and recent vulnerability verification
 
-Integrate ProjectDiscovery Nuclei as an optional, real detector/evidence adapter, not as the consensus engine or sole source of truth. Separate advisory metadata, applicability, detector matches and validated findings.
+Integrate ProjectDiscovery Nuclei as one optional detector/evidence adapter, not as the consensus engine or sole source of truth. Support complementary SAST and SCA (Semgrep and Trivy), later secret/IaC/SBOM adapters, through a tool-neutral versioned evidence contract. Preserve scanner-specific provenance and never merge unrelated matches solely by CVE/CWE. Real-tool integration gates apply to each advertised detector. Separate advisory metadata, applicability, detector matches and validated findings.
 
 1. **Offline import first:** ingest versioned Nuclei JSONL results from an authorized scan, with schema/size limits, sanitization, provenance and deterministic deduplication. Record template ID, engine/template versions, normalized asset and relevant CVE/CWE references when available; distinguish a scanner match from a confirmed vulnerability. A report is untrusted input and is not executable.
 2. **Known CVE assessment:** compare affected component/version/configuration with published CVE/advisory data (e.g., vendor advisories, CVE records, NVD and CISA KEV where relevant). Record retrieval date and provenance. Use compatible, reviewed official templates when available. Missing or stale template coverage is UNVERIFIED, not NOT_DETECTED. A version match alone is not proof.
