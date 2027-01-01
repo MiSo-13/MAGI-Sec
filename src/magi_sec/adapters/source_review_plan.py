@@ -13,7 +13,8 @@ from magi_sec.application.review import MAX_INPUT_BYTES, decode_object
 from magi_sec.domain.models import ParticipantRole
 
 from .artifact_scope import ArtifactScope, relative_path
-from .assessment_workspace import PreparedAssessment, _DIGEST, _canonical, _keyed
+from .assessment_workspace import PreparedAssessment
+from .artifact_codec import HEX_DIGEST, canonical_json, keyed_digest
 from .document_io import open_regular_document
 from .scanner_import import _decode_json
 from .source_context import (
@@ -75,11 +76,11 @@ class SourceReviewPlan:
 
 
 def _seal(body: dict, key: bytes) -> str:
-    return _keyed(key, b"source-review-plan/1", _canonical(body))
+    return keyed_digest(key, b"source-review-plan/1", canonical_json(body))
 
 
 def encode_source_review_plan(plan: SourceReviewPlan) -> bytes:
-    return _canonical({**plan.body(), "plan_hmac_sha256": plan.plan_hmac_sha256}) + b"\n"
+    return canonical_json({**plan.body(), "plan_hmac_sha256": plan.plan_hmac_sha256}) + b"\n"
 
 
 def read_source_review_plan(path: Path) -> bytes:
@@ -177,7 +178,7 @@ def load_source_review_plan(raw: bytes, prepared: PreparedAssessment, key: bytes
             or not isinstance(data["entries"], list) or not 1 <= len(data["entries"]) <= MAX_PLAN_CANDIDATES):
         raise DetectorInputError("invalid source review plan or assessment binding")
     seal = data.pop("plan_hmac_sha256")
-    if not isinstance(seal, str) or not _DIGEST.fullmatch(seal) or not hmac.compare_digest(seal, _seal(data, key)):
+    if not isinstance(seal, str) or not HEX_DIGEST.fullmatch(seal) or not hmac.compare_digest(seal, _seal(data, key)):
         raise DetectorInputError("source review plan seal mismatch")
     source_id = safe_label(data["source_id"])
     available = _available(prepared, source_id)
@@ -193,7 +194,7 @@ def load_source_review_plan(raw: bytes, prepared: PreparedAssessment, key: bytes
         if (path != target["path"] or type(start) is not int or type(end) is not int
                 or not 1 <= start <= end <= MAX_FILE_BYTES):
             raise DetectorInputError("invalid source review plan target")
-        context_bytes = _canonical(entry["context"]) + b"\n"
+        context_bytes = canonical_json(entry["context"]) + b"\n"
         if len(context_bytes) > MAX_INPUT_BYTES:
             raise DetectorInputError("source review plan entry exceeds context limit")
         bindings.append(bind_candidate_source(prepared, entry["candidate_id"], key,

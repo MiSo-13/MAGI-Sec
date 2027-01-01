@@ -20,6 +20,7 @@ import sys
 from magi_sec.application.detector_identity import DetectorInputError, fingerprint
 from magi_sec.application.review import MAX_INPUT_BYTES, ReviewInputError, decode_object
 
+from .artifact_codec import canonical_json
 from .artifact_scope import ArtifactScope, relative_path
 
 SNAPSHOT_SCHEMA = "magi-source-snapshot/1"
@@ -82,12 +83,8 @@ class SourceSnapshot:
         }
 
 
-def _canonical(data: object) -> bytes:
-    return json.dumps(data, sort_keys=True, ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode("ascii")
-
-
 def _seal(key: bytes, data: dict) -> str:
-    return hmac.new(key, b"magi-source-snapshot/1\0" + _canonical(data), hashlib.sha256).hexdigest()
+    return hmac.new(key, b"magi-source-snapshot/1\0" + canonical_json(data), hashlib.sha256).hexdigest()
 
 
 def _scope_binding(scope: ArtifactScope, key: bytes) -> str:
@@ -188,7 +185,7 @@ def _measure(scope: ArtifactScope, key: bytes, path: str, asset: str, raw: bytes
     # Only CR, LF and CRLF delimit physical source lines. A final newline
     # does not create another line, and an empty file has zero lines.
     line_count = len(raw.splitlines())
-    digest = hmac.new(key, b"source-snapshot-file/1\0" + _canonical([scope.scope_id, path]) + b"\0" + raw,
+    digest = hmac.new(key, b"source-snapshot-file/1\0" + canonical_json([scope.scope_id, path]) + b"\0" + raw,
                       hashlib.sha256).hexdigest()
     return SnapshotFile(path, asset, len(raw), line_count, digest)
 
@@ -224,7 +221,7 @@ def create_source_snapshot(root: Path, paths: Sequence[str], scope: ArtifactScop
 
 
 def encode_snapshot(snapshot: SourceSnapshot) -> bytes:
-    return _canonical(snapshot.document()) + b"\n"
+    return canonical_json(snapshot.document()) + b"\n"
 
 
 def _parse_snapshot(raw: bytes, scope: ArtifactScope, key: bytes) -> SourceSnapshot:

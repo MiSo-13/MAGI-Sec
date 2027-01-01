@@ -17,6 +17,7 @@ import shutil
 from magi_sec.application.detector_identity import DetectorInputError, safe_label
 from magi_sec.application.review import MAX_INPUT_BYTES, ReviewInputError, decode_object
 
+from .artifact_codec import canonical_json
 from .artifact_scope import ArtifactScope, relative_path
 from .document_io import write_new_document
 from .source_snapshot import (
@@ -75,15 +76,10 @@ class SourceContext:
                 "complete_selection": self.complete_selection, "coverage": "NOT_ATTESTED"}
 
 
-def _canonical(value: object) -> bytes:
-    return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":"),
-                      allow_nan=False).encode("ascii")
-
-
 def _seal(body: dict, key: bytes) -> str:
     if not isinstance(key, bytes) or len(key) != 32:
         raise DetectorInputError("invalid context fingerprint key")
-    return hmac.new(key, b"magi-source-context/1\0" + _canonical(body), hashlib.sha256).hexdigest()
+    return hmac.new(key, b"magi-source-context/1\0" + canonical_json(body), hashlib.sha256).hexdigest()
 
 
 def _range(path: object, start: object, end: object) -> LineRange:
@@ -182,7 +178,7 @@ def _merged(ranges: tuple[LineRange, ...]) -> tuple[LineRange, ...]:
 
 
 def encode_context(context: SourceContext) -> bytes:
-    return _canonical(context.document()) + b"\n"
+    return canonical_json(context.document()) + b"\n"
 
 
 def _context_from_verified_files(

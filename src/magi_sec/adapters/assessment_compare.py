@@ -17,9 +17,13 @@ from magi_sec.domain.consensus import POLICY_VERSION
 from magi_sec.domain.models import AssessmentState, FindingStatus, ParticipantRole
 
 from .assessment_workspace import (
-    MAX_CANDIDATES, MAX_SOURCES, REPORT_SCHEMA, TOOLS, _DIGEST, _candidate_id,
-    _canonical, _keyed, _read_bounded,
+    MAX_CANDIDATES, MAX_SOURCES, REPORT_SCHEMA, _candidate_id,
 )
+from .artifact_codec import (
+    HEX_DIGEST, canonical_json, keyed_digest,
+    read_assessment_document,
+)
+from .detector_import import TOOLS
 from .scanner_import import MAX_JSON_BYTES, _decode_json
 
 COMPARISON_SCHEMA = "magi-assessment-comparison/1"
@@ -36,7 +40,7 @@ class Snapshot:
 
 
 def _digest_field(value: object) -> str:
-    if not isinstance(value, str) or not _DIGEST.fullmatch(value):
+    if not isinstance(value, str) or not HEX_DIGEST.fullmatch(value):
         raise DetectorInputError("invalid comparison digest")
     return value
 
@@ -78,13 +82,13 @@ def _check_context(context: object) -> dict:
 
 def load_snapshot(path: Path, key: bytes) -> Snapshot:
     """Check full report seal before deriving any historical state."""
-    report = _decode_json(_read_bounded(path, MAX_JSON_BYTES))
+    report = _decode_json(read_assessment_document(path, MAX_JSON_BYTES))
     if not isinstance(report, dict) or report.get("schema_version") != REPORT_SCHEMA:
         raise DetectorInputError("unsupported assessment comparison report")
     seal = report.pop("report_hmac_sha256", None)
     if seal is None:
         raise DetectorInputError("unsealed assessment report; collect or save a sealed JSON report")
-    if not hmac.compare_digest(_digest_field(seal), _keyed(key, b"assessment-report/1", _canonical(report))):
+    if not hmac.compare_digest(_digest_field(seal), keyed_digest(key, b"assessment-report/1", canonical_json(report))):
         raise DetectorInputError("assessment report seal mismatch")
     report["report_hmac_sha256"] = seal
     for label in ("assessment_id", "round_id"):
@@ -148,7 +152,7 @@ def load_snapshot(path: Path, key: bytes) -> Snapshot:
             raise DetectorInputError("invalid comparison execution metadata")
         if "source_context_hmac_sha256" in execution:
             digest = execution["source_context_hmac_sha256"]
-            if (not isinstance(digest, str) or not _DIGEST.fullmatch(digest)
+            if (not isinstance(digest, str) or not HEX_DIGEST.fullmatch(digest)
                     or execution.get("selected") is not True
                     or sources[source_id]["tool"] != "source-review"
                     or "source_snapshot_hmac_sha256" not in contexts[source_id]):
@@ -283,7 +287,7 @@ def compare_assessments(baseline_path: Path, current_path: Path, key: bytes) -> 
               "counts": {"baseline_candidates": len(baseline.findings), "current_candidates": len(current.findings),
                          "changes": {change: counts[change] for change in CHANGES}, "verified_remediations": 0},
               "sources": list(sources.values()), "findings": findings}
-    report["comparison_hmac_sha256"] = _keyed(key, b"assessment-comparison/1", _canonical(report))
+    report["comparison_hmac_sha256"] = keyed_digest(key, b"assessment-comparison/1", canonical_json(report))
     return report
 
 

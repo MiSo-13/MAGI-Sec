@@ -10,7 +10,6 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
-import hashlib
 import hmac
 from io import BytesIO
 import json
@@ -24,17 +23,18 @@ from magi_sec.application.review import MAX_INPUT_BYTES, ReviewInputError, Revie
 from magi_sec.domain.consensus import POLICY_VERSION
 from magi_sec.domain.models import AssessmentState, ConsensusDecision, FindingStatus, ParticipantRole
 
-from .artifact_scope import opaque_text, parse_artifact_scope
+from .artifact_scope import opaque_text
 from .document_io import (
     open_regular_document, read_document, require_directory as _directory,
     write_new_document as _write_new,
 )
-from .iac_import import import_checkov, import_trivy_config
-from .nuclei_import import MAX_FILE_BYTES, import_nuclei
-from .nuclei_scope import parse_scope
 from .osv_advisory import MAX_ADVISORY_BYTES, compare_advisories, render_advisory_request
-from .scanner_import import MAX_JSON_BYTES, _decode_json, import_gitleaks, import_semgrep, import_trivy, normalize_nuclei
-from .source_review_import import MAX_DISCOVERY_BYTES, import_source_review
+from .scanner_import import _decode_json
+from .detector_import import TOOLS, detector_input_limit, import_detector
+from .artifact_codec import (
+    HEX_DIGEST, canonical_json, keyed_digest,
+    sha256_hex, read_assessment_document,
+)
 from .source_snapshot import MAX_SNAPSHOT_BYTES, verify_source_snapshot
 
 PLAN_SCHEMA = "magi-assessment-plan/1"
@@ -47,41 +47,15 @@ MAX_TOTAL_INPUT = 128 * 1024 * 1024
 MAX_TOTAL_ARTIFACTS = 64 * 1024 * 1024
 MAX_MANIFEST = 2 * 1024 * 1024
 MAX_ARTIFACT = 16 * 1024 * 1024
-TOOLS = ("nuclei", "semgrep", "trivy", "gitleaks", "trivy-config", "checkov", "source-review")
 _CANDIDATE = re.compile(r"(?:nuclei|semgrep|trivy|gitleaks|trivy-config|checkov|source-review)-[0-9a-f]{64}")
-_DIGEST = re.compile(r"[0-9a-f]{64}")
 
 
 class AssessmentLimitError(DetectorInputError):
     """Assessment-wide budget exceeded; no usable bundle should be emitted."""
 
 
-def _canonical(data: object) -> bytes:
-    return json.dumps(data, ensure_ascii=True, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
-
-
 def _pretty(data: object) -> bytes:
     return (json.dumps(data, ensure_ascii=True, indent=2) + "\n").encode("ascii")
-
-
-def _digest(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
-def _keyed(key: bytes, domain: bytes, raw: bytes) -> str:
-    if not isinstance(key, bytes) or len(key) != 32:
-        raise DetectorInputError("invalid assessment fingerprint key")
-    digest = hmac.new(key, domain + b"\0", hashlib.sha256)
-    digest.update(raw)
-    return digest.hexdigest()
-
-
-def _read_bounded(path: Path, limit: int) -> bytes:
-    with open_regular_document(path) as stream:
-        raw = stream.read(limit + 1)
-    if len(raw) > limit:
-        raise ReviewInputError("assessment document size limit exceeded")
-    return raw
 
 
 class _InputBudget:
@@ -186,30 +160,21 @@ def _parse_plan(raw: bytes, parent: Path) -> tuple[dict, list[dict]]:
 def _import_source(source: dict, budget: _InputBudget, key: bytes) -> DetectorReport:
     tool = source["tool"]
     scope = budget.read(source["scope"], MAX_INPUT_BYTES)
-    limit = {"nuclei": MAX_FILE_BYTES, "source-review": MAX_DISCOVERY_BYTES}.get(tool, MAX_JSON_BYTES)
-    raw = budget.read(source["input"], limit)
-    engine, rules = source["engine_version"], source["rules_version"]
-    if tool == "nuclei":
-        return normalize_nuclei(import_nuclei(
-            BytesIO(raw), parse_scope(scope), key, engine_version=engine, template_version=rules,
-        ))
-    artifact_scope = parse_artifact_scope(scope, "artifact" if tool == "trivy" else "source")
-    options = {"engine_version": engine, "rules_version": rules, "observed_at": source["observed_at"]}
-    if tool == "source-review":
-        snapshot = None
-        if "source_snapshot" in source:
-            snapshot = verify_source_snapshot(
-                budget.read(source["source_snapshot"], MAX_SNAPSHOT_BYTES),
-                source["snapshot_root"], artifact_scope, key, reserve_bytes=budget.reserve,
-            )
-        return import_source_review(raw, artifact_scope, key, snapshot=snapshot, **options)
-    if tool == "gitleaks":
-        return import_gitleaks(raw, artifact_scope, key, scan_mode=source["gitleaks_mode"], **options)
-    if tool in ("trivy-config", "checkov"):
-        importer = import_trivy_config if tool == "trivy-config" else import_checkov
-        return importer(raw, artifact_scope, key, source_root=source["source_root"], **options)
-    importer = import_semgrep if tool == "semgrep" else import_trivy
-    return importer(raw, artifact_scope, key, **options)
+    raw = budget.read(source["input"], detector_input_limit(tool))
+
+    def load_snapshot(artifact_scope):
+        return verify_source_snapshot(
+            budget.read(source["source_snapshot"], MAX_SNAPSHOT_BYTES),
+            source["snapshot_root"], artifact_scope, key, reserve_bytes=budget.reserve,
+        )
+
+    return import_detector(
+        tool, BytesIO(raw), scope, key,
+        engine_version=source["engine_version"], rules_version=source["rules_version"],
+        observed_at=source.get("observed_at"), gitleaks_mode=source.get("gitleaks_mode"),
+        source_root=source.get("source_root"),
+        load_snapshot=load_snapshot if "source_snapshot" in source else None,
+    )
 
 
 def _candidate_id(value: object) -> str:
@@ -228,7 +193,7 @@ def prepare_assessment_document(plan_raw: bytes, input_base: Path, destination: 
     if len(plan_raw) > MAX_INPUT_BYTES:
         raise ReviewInputError("input exceeds size limit")
     plan, sources = _parse_plan(plan_raw, input_base)
-    plan_digest = _keyed(key, b"assessment-plan/1", plan_raw)
+    plan_digest = keyed_digest(key, b"assessment-plan/1", plan_raw)
     # Do not overwrite or follow an existing destination, even if empty.
     if os.path.lexists(destination):
         raise DetectorInputError("assessment output directory already exists")
@@ -244,7 +209,7 @@ def prepare_assessment_document(plan_raw: bytes, input_base: Path, destination: 
         if len(raw) > MAX_ARTIFACT or artifact_bytes > MAX_TOTAL_ARTIFACTS:
             raise AssessmentLimitError("assessment output budget exceeded")
         artifacts[path] = raw
-        return _digest(raw)
+        return sha256_hex(raw)
 
     for source in sources:
         ident, tool = source["source_id"], source["tool"]
@@ -332,7 +297,7 @@ def prepare_assessment_document(plan_raw: bytes, input_base: Path, destination: 
         "has_warnings": any(entry["state"] != "IMPORTED" for entry in entries),
         "sources": entries, "requests": sorted(requests, key=lambda item: item["candidate_id"]),
     }
-    manifest["manifest_hmac_sha256"] = _keyed(key, b"assessment-manifest/1", _canonical(manifest))
+    manifest["manifest_hmac_sha256"] = keyed_digest(key, b"assessment-manifest/1", canonical_json(manifest))
     encoded = _pretty(manifest)
     if len(encoded) > MAX_MANIFEST:
         raise AssessmentLimitError("assessment manifest size limit exceeded")
@@ -349,22 +314,22 @@ def prepare_assessment_document(plan_raw: bytes, input_base: Path, destination: 
 
 
 def _verify_digest(path: Path, expected: object, limit: int) -> bytes:
-    if not isinstance(expected, str) or not _DIGEST.fullmatch(expected):
+    if not isinstance(expected, str) or not HEX_DIGEST.fullmatch(expected):
         raise DetectorInputError("invalid assessment artifact digest")
-    raw = _read_bounded(path, limit)
-    if not hmac.compare_digest(_digest(raw), expected):
+    raw = read_assessment_document(path, limit)
+    if not hmac.compare_digest(sha256_hex(raw), expected):
         raise DetectorInputError("prepared assessment artifact changed")
     return raw
 
 
 def _load_manifest(directory: Path, key: bytes) -> dict:
     _directory(directory)
-    data = _decode_json(_read_bounded(directory / "manifest.json", MAX_MANIFEST))
+    data = _decode_json(read_assessment_document(directory / "manifest.json", MAX_MANIFEST))
     if not isinstance(data, dict) or data.get("schema_version") != MANIFEST_SCHEMA:
         raise DetectorInputError("unsupported assessment manifest")
     seal = data.pop("manifest_hmac_sha256", None)
-    if not isinstance(seal, str) or not _DIGEST.fullmatch(seal) or not hmac.compare_digest(
-        seal, _keyed(key, b"assessment-manifest/1", _canonical(data))
+    if not isinstance(seal, str) or not HEX_DIGEST.fullmatch(seal) or not hmac.compare_digest(
+        seal, keyed_digest(key, b"assessment-manifest/1", canonical_json(data))
     ):
         raise DetectorInputError("assessment manifest seal mismatch")
     data["manifest_hmac_sha256"] = seal
@@ -450,9 +415,9 @@ def _source_context(raw: bytes, entry: dict, key: bytes) -> tuple[dict, set[str]
     scope_digest = data.get("scope_sha256")
     root_digest = data.get("source_root_hmac_sha256")
     source_digest = data.get("source_hmac_sha256") or data.get("source_sha256")
-    if (not isinstance(scope_digest, str) or not _DIGEST.fullmatch(scope_digest)
-            or not isinstance(source_digest, str) or not _DIGEST.fullmatch(source_digest)
-            or (root_digest is not None and (not isinstance(root_digest, str) or not _DIGEST.fullmatch(root_digest)))):
+    if (not isinstance(scope_digest, str) or not HEX_DIGEST.fullmatch(scope_digest)
+            or not isinstance(source_digest, str) or not HEX_DIGEST.fullmatch(source_digest)
+            or (root_digest is not None and (not isinstance(root_digest, str) or not HEX_DIGEST.fullmatch(root_digest)))):
         raise DetectorInputError("invalid sealed detector comparison digest")
     snapshot_digest = data.get("source_snapshot_hmac_sha256")
     selection_digest = data.get("source_selection_hmac_sha256")
@@ -461,8 +426,8 @@ def _source_context(raw: bytes, entry: dict, key: bytes) -> tuple[dict, set[str]
             or anchored != (snapshot_digest is not None)
             or (snapshot_digest is not None and (
                 entry.get("tool") != "source-review"
-                or not isinstance(snapshot_digest, str) or not _DIGEST.fullmatch(snapshot_digest)
-                or not isinstance(selection_digest, str) or not _DIGEST.fullmatch(selection_digest)
+                or not isinstance(snapshot_digest, str) or not HEX_DIGEST.fullmatch(snapshot_digest)
+                or not isinstance(selection_digest, str) or not HEX_DIGEST.fullmatch(selection_digest)
             ))):
         raise DetectorInputError("invalid sealed source snapshot context")
     return {
@@ -484,7 +449,7 @@ def seal_assessment_report(report: dict, key: bytes) -> dict:
     """Bind the complete final aggregate, including hosted execution when present."""
     body = dict(report)
     body.pop("report_hmac_sha256", None)
-    body["report_hmac_sha256"] = _keyed(key, b"assessment-report/1", _canonical(body))
+    body["report_hmac_sha256"] = keyed_digest(key, b"assessment-report/1", canonical_json(body))
     return body
 
 
@@ -510,7 +475,7 @@ def collect_assessment(directory: Path, key: bytes) -> dict:
                 responses[role] = AssessmentState.FAILED
             else:
                 responses[role] = raw
-                response_digests[role] = _keyed(key, b"assessment-verdict/1", raw)
+                response_digests[role] = keyed_digest(key, b"assessment-verdict/1", raw)
         return collect_review(request, responses), response_digests, {}
 
     return seal_assessment_report(build_assessment_report(prepared, key, review), key)
