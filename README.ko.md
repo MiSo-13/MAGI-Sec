@@ -238,6 +238,17 @@ magi-sec benchmark-evaluate --run-dir runs/spring-benchmark --format markdown
 기본 CI에 Java·Maven 설치나 신규 작업은 추가되지 않습니다. 운영 시스템,
 실제 AI 제공자 호환성 및 AI 탐지 정확도는 아직 검증하지 않았습니다.
 
+## 증분 점검 대상 선별 및 Git 리비전 확인
+
+- `source-snapshot-compare`: 이전·현재 소스 스냅샷에서 변경된 선택
+  파일과 선택 목록의 차이를 비교하고 필요할 때 개인용 경로 목록 생성.
+- `assessment-revision-check`: 기존 소스 리뷰 보고서의 원래
+  스냅샷과 현재 선택한 파일 바이트가 정확한 로컬 Git 커밋과
+  일치하는지 확인.
+
+AI·스캐너 호출 없이 진행하며, 선택 영역 밖의 변경이나 과거 투표의
+유효성을 인증하지 않습니다. [실제 사용법](docs/assessment-revision.ko.md)
+
 ## 취약점 평가 이력 및 재검증 비교
 
 동일한 평가 ID·승인 스코프·소스 ID·HMAC 키를 유지하고, 새로운 라운드 ID로

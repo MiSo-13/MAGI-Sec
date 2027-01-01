@@ -164,3 +164,12 @@ magi-sec source-discover-run \
 줄이면 권한 처리, 호출 경로, 간접 영향을 놓칠 수 있으므로 필요 시
 더 넓은 [선택형 CodeGraph 탐색](codegraph.ko.md), 직접 범위 선택
 또는 전체 점검을 별도로 진행하세요.
+
+## 5. 이전 스냅샷과 Git 리비전 확인
+
+`source-snapshot-compare`로 이전·현재 선택 파일의 봉인된
+메타데이터를 비교하고 다음 문맥 선택에 참고할 수 있습니다.
+`assessment-revision-check`는 원래 소스 리뷰 보고서와 스냅샷을
+연결하고 현재 선택 파일 바이트와 명시한 Git HEAD의 blob을 비교합니다.
+두 명령은 diff 기준 이력, 전체 작업 트리 또는 과거 투표 재사용을
+인증하지 않습니다. [리비전 확인 가이드](assessment-revision.ko.md)

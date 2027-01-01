@@ -305,3 +305,14 @@ execution. `assessment-status` reads manual verdicts or verifies a matching
 sealed report strictly for progress; it neither runs nor combines reviewers.
 The portable coordinator skill is guidance, not a fourth voting participant
 or an installation/transfer authorization mechanism.
+
+### Selected source revision and inventory delta
+
+The offline snapshot delta authenticates two selected inventories against the
+same authorized scope, comparing keyed per-file metadata without opening
+source or running Git. A separate revision check first authenticates the
+saved report and prepared anchored source, then uses bounded local Git
+object queries to match a full explicit HEAD with the original snapshot's
+re-verified selected bytes. It never updates refs, applies earlier votes or
+attests the entire checkout, other detector origin or reviewer source use.
+The separate sealed receipt is not an automatic policy gate.

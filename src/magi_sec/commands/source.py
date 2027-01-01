@@ -19,6 +19,7 @@ from magi_sec.adapters.source_snapshot import (
     encode_snapshot,
     verify_source_snapshot,
 )
+from magi_sec.adapters.source_snapshot_delta import compare_source_snapshots
 from magi_sec.adapters.source_context import (
     DEFAULT_SOURCE_BYTES,
     build_source_context,
@@ -86,6 +87,22 @@ def _source_snapshot_verify(args: argparse.Namespace) -> int:
         return 2
     print(json.dumps({**snapshot.summary(), "current_bytes_match": True}, indent=2))
     return 0
+
+
+def _source_snapshot_compare(args: argparse.Namespace) -> int:
+    try:
+        key = evidence_key()
+        scope = parse_artifact_scope(read_document(args.scope), "source")
+        summary, detail = compare_source_snapshots(read_document(args.baseline), read_document(args.current),
+                                                   scope, key)
+        if args.output is not None:
+            write_new_document(args.output, (json.dumps(detail, ensure_ascii=True, indent=2) + "\n").encode("ascii"))
+    except (OSError, ReviewInputError, DetectorInputError, ValueError):
+        print("magi-sec: snapshot comparison refused; check authenticated snapshots, scope and new output",
+              file=sys.stderr)
+        return 2
+    print(json.dumps(summary, indent=2))
+    return 3 if summary["has_warnings"] else 0
 
 
 def _source_graph_stage(args: argparse.Namespace) -> int:
@@ -250,6 +267,13 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     snapshot_verify.add_argument("--scope", type=Path, required=True)
     snapshot_verify.add_argument("--snapshot", type=Path, required=True)
     snapshot_verify.set_defaults(handler=_source_snapshot_verify)
+
+    delta = subparsers.add_parser("source-snapshot-compare", help="Compare two authenticated selected source inventories offline.")
+    delta.add_argument("--scope", type=Path, required=True)
+    delta.add_argument("--baseline", type=Path, required=True)
+    delta.add_argument("--current", type=Path, required=True)
+    delta.add_argument("--output", type=Path, help="New private JSON including selected relative paths.")
+    delta.set_defaults(handler=_source_snapshot_compare)
 
     graph = subparsers.add_parser("source-graph-stage", help="Copy only verified approved sources to a new private index input directory.")
     context = subparsers.add_parser("source-context", help="Create a private sealed, bounded selection of verified source lines.")

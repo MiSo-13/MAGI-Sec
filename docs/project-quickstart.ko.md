@@ -174,6 +174,9 @@ magi-sec assessment-run \
 - 재검증: 동일한 평가 ID·소스 ID·승인 범위·HMAC 키로 새
   라운드를 준비하고 별도 JSON 결과를 보관합니다.
   [assessment-compare](assessment-retest.md)로 이전 결과와 비교합니다.
+  소스 리뷰에서는 [스냅샷 비교와 Git 리비전 확인](assessment-revision.ko.md)으로
+  변경된 선택 파일과 원래 보고서가 참조한 바이트의 커밋 일치 여부도
+  확인할 수 있습니다.
 
 AI의 2/3 찬성이나 스캐너 매칭만으로 취약점이 확정되지 않습니다.
 검증된 근거가 없는 양성 다수결은 POTENTIAL, 검증 불충분은
