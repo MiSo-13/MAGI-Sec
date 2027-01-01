@@ -89,6 +89,15 @@ discovery is always partial; the sealed context is not a review vote or
 coverage attestation. Candidate intake rechecks the current snapshot.
 The optional ast-grep adapter converts bounded read-only JSON match
 coordinates to the same selection without trusting its matched text.
+[Git diff context](git-diff-review.ko.md) consumes an explicit bounded
+zero-context patch as untrusted selection hints. The adapter never invokes Git
+or applies a patch. It re-verifies the approved current snapshot and checks
+each included new-side line against verified current bytes, selects bounded
+surrounding ranges (or surviving neighbors for deletion-only hunks), and
+records skipped changes and a keyed patch identifier in its summary.
+Only snapshot-derived slices enter the existing sealed context; the
+incremental path always sets complete_selection=false. It neither attests
+the old revision or diff completeness nor reuses previous verdicts.
 [Source-context review](source-context-review.ko.md) binds one explicit
 candidate to the prepared snapshot seal, scope and exact location HMAC;
 all three independent sessions get identical source slices with distinct
