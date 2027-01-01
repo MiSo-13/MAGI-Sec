@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from magi_sec.application.detector_identity import DetectorInputError, fingerprint
+from magi_sec.application.framework_guidance import FrameworkGuidance
 from magi_sec.application.execution import ParticipantConfig, SessionResult
 from magi_sec.application.review import ReviewRequest
 from magi_sec.domain.models import AssessmentState, ParticipantRole
@@ -20,6 +21,7 @@ class SourceReviewBinding:
     request: ReviewRequest
     context: SourceContext
     target: LineRange
+    guidance: FrameworkGuidance | None = None
 
     def prompt(self, role: ParticipantRole, run_id: str) -> bytes:
         # Only the explicitly authorized source text and target coordinates,
@@ -32,7 +34,7 @@ class SourceReviewBinding:
                         "end_line": item.end_line, "source": item.source}
                        for item in self.context.slices],
         }
-        return build_prompt(self.request, role, run_id, source_context=source)
+        return build_prompt(self.request, role, run_id, source_context=source, guidance=self.guidance)
 
     def prompt_sizes(self) -> dict[str, int]:
         # UUID length is identical to every dispatched session.
@@ -51,19 +53,22 @@ class SourceReviewBinding:
             "prompt_bytes_by_role": sizes,
             "planned_prompt_bytes": sum(sizes.values()),
             "source_context_binding": "ANCHORED_LOCATION_MATCHED",
+            **({"framework_guidance": self.guidance.summary()} if self.guidance is not None else {}),
         }
 
 
 def bind_source_review(prepared: PreparedAssessment, plan: BatchPlan, key: bytes,
-                       raw_context: bytes, target: LineRange) -> SourceReviewBinding:
+                       raw_context: bytes, target: LineRange,
+                       guidance: FrameworkGuidance | None = None) -> SourceReviewBinding:
     """Require one selected candidate, its sealed source snapshot and exact location."""
     if len(plan.candidate_ids) != 1:
         raise DetectorInputError("source context requires exactly one selected candidate")
-    return bind_candidate_source(prepared, plan.candidate_ids[0], key, raw_context, target)
+    return bind_candidate_source(prepared, plan.candidate_ids[0], key, raw_context, target, guidance)
 
 
 def bind_candidate_source(prepared: PreparedAssessment, ident: str, key: bytes,
-                          raw_context: bytes, target: LineRange) -> SourceReviewBinding:
+                          raw_context: bytes, target: LineRange,
+                          guidance: FrameworkGuidance | None = None) -> SourceReviewBinding:
     context = load_source_context(raw_context, key)
     matched = [(source_id, request) for source_id, request in prepared.requests
                if request.candidate.candidate_id == ident]
@@ -83,12 +88,14 @@ def bind_candidate_source(prepared: PreparedAssessment, ident: str, key: bytes,
                            target.path, target.start_line, target.end_line)
     if candidate.location != f"detector-hmac:{location}":
         raise DetectorInputError("source context target does not match candidate location")
-    return SourceReviewBinding(request, context, target)
+    if guidance is not None and not isinstance(guidance, FrameworkGuidance):
+        raise DetectorInputError("invalid framework guidance")
+    return SourceReviewBinding(request, context, target, guidance)
 
 
 def verify_binding(prepared: PreparedAssessment, plan: BatchPlan, key: bytes,
                    binding: SourceReviewBinding) -> None:
-    if bind_source_review(prepared, plan, key, encode_context(binding.context), binding.target) != binding:
+    if bind_source_review(prepared, plan, key, encode_context(binding.context), binding.target, binding.guidance) != binding:
         raise DetectorInputError("source review binding changed")
 
 

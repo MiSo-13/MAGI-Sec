@@ -375,3 +375,18 @@ Existing provider-independent discovery, transfer approval, evidence policy
 and three-role consensus are unchanged. Static labels and offline scores do
 not constitute runtime evidence, external model attribution or general
 precision/recall. See [source discovery evaluation](source-benchmark.ko.md).
+
+### Explicit framework source guidance
+
+The application-level fixed Django/Spring checklists are selected only by
+operator options, never inferred from untrusted source. Their content digest
+covers discovery and all three role-specific prompt variants. Guided
+discovery and single-candidate source review require the context seal and
+exact checklist digest approval. Guided multi-candidate plans use v3,
+with or without relation metadata, binding the immutable checklist reference
+to the original plan HMAC and recomputing exact application prompt bytes
+before dispatch. Relation expansion reserves all guided mandatory prompts
+before optional ranges. Legacy v1/v2 plans and generic prompts are unchanged.
+The checkpoint binding includes this preview; retest comparisons treat
+changed guidance as non-comparable. Guidance is not evidence, runtime
+attestation, coverage or permission. See [framework guidance](framework-guidance.ko.md).

@@ -578,6 +578,10 @@ def render_assessment_markdown(report: dict) -> str:
         ]
     if "custom_profile" in report.get("execution", {}):
         lines[6:6] = [f"Custom profile: {execution['custom_profile']['profile_id']}", ""]
+    review = report.get("execution", {}).get("source_review") or report.get("execution", {}).get("source_review_plan")
+    if review is not None and "framework_guidance" in review:
+        guidance = review["framework_guidance"]
+        lines[6:6] = [f"Framework guidance: {guidance['framework']} · {guidance['version']}", ""]
     if "source_review" in report.get("execution", {}):
         source = report["execution"]["source_review"]
         lines[6:6] = [

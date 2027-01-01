@@ -157,6 +157,11 @@ def load_snapshot(path: Path, key: bytes) -> Snapshot:
                     or sources[source_id]["tool"] != "source-review"
                     or "source_snapshot_hmac_sha256" not in contexts[source_id]):
                 raise DetectorInputError("invalid comparison source-review context")
+        if "framework_guidance_sha256" in execution:
+            digest = execution["framework_guidance_sha256"]
+            if (not isinstance(digest, str) or not HEX_DIGEST.fullmatch(digest)
+                    or "source_context_hmac_sha256" not in execution):
+                raise DetectorInputError("invalid comparison framework guidance")
         safe_label(finding.get("asset"))
         weakness = finding.get("weakness")
         prefix = sources[source_id]["tool"] + ":"
@@ -296,8 +301,11 @@ def compare_assessments(baseline_path: Path, current_path: Path, key: bytes) -> 
         before_context = before.get("execution", {}).get("source_context_hmac_sha256") if before else None
         after_context = after.get("execution", {}).get("source_context_hmac_sha256") if after else None
         context_changed = bool(before and after and before_context != after_context)
+        before_guidance = before.get("execution", {}).get("framework_guidance_sha256") if before else None
+        after_guidance = after.get("execution", {}).get("framework_guidance_sha256") if after else None
+        guidance_changed = bool(before and after and before_guidance != after_guidance)
         if (before and after and change == "PERSISTING_CANDIDATE" and reason == "MATCHING_DECLARATIONS"
-                and prior_complete and current_complete and not context_changed):
+                and prior_complete and current_complete and not context_changed and not guidance_changed):
             decision_change = "UNCHANGED" if before["status"] == after["status"] else "CHANGED"
         else:
             decision_change = "NOT_COMPARABLE"
@@ -311,13 +319,16 @@ def compare_assessments(baseline_path: Path, current_path: Path, key: bytes) -> 
                          "decision_change": decision_change,
                          **({"review_context_changed": context_changed}
                             if before_context is not None or after_context is not None else {}),
+                         **({"framework_guidance_changed": guidance_changed}
+                            if before_guidance is not None or after_guidance is not None else {}),
                          "remediation_status": "NOT_VERIFIED"})
     warnings = (baseline.report["has_warnings"] or current.report["has_warnings"]
                 or any(s["comparison_state"] != "MATCHING_DECLARATIONS" or s["observation_order"] == "UNKNOWN"
                        or s["same_input_bytes"] is True for s in sources.values())
                 or counts["COMPARISON_UNAVAILABLE"] > 0
                 or any(f["baseline_review_complete"] is False or f["current_review_complete"] is False
-                       or f.get("review_context_changed") is True for f in findings))
+                       or f.get("review_context_changed") is True or f.get("framework_guidance_changed") is True
+                       for f in findings))
 
     def reference(snapshot: Snapshot) -> dict:
         return {"round_id": snapshot.report["round_id"], "manifest_hmac_sha256": snapshot.report["manifest_hmac_sha256"],
@@ -352,6 +363,8 @@ def render_comparison_markdown(report: dict) -> str:
                   "| --- | --- | --- | --- | --- | --- |"])
     lines.extend(f"| `{f['candidate_id']}` | `{f['current_asset'] or f['baseline_asset']}` / `{f['current_weakness'] or f['baseline_weakness']}` | {f['change']} | {f['baseline_status'] or '—'} | {f['current_status'] or '—'} | {f['decision_change']} |"
                  for f in report["findings"])
+    if any(f.get("framework_guidance_changed") for f in report["findings"]):
+        lines.extend(["", "Framework review guidance changed; affected decisions are not comparable."])
     if any(f.get("review_context_changed") for f in report["findings"]):
         lines.extend(["", "Some candidate review contexts changed; their decision changes are not comparable."])
     if not report["findings"]:

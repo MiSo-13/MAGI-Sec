@@ -216,3 +216,72 @@ class SourceReviewContextTests(unittest.TestCase):
         with self.factory() as factory:
             self.assertEqual(self.invoke(args + ["--dry-run"])[0], 2)
             factory.assert_not_called()
+
+    def test_guided_single_context_keeps_independence_and_checkpoint_binding(self):
+        from magi_sec.application.framework_guidance import framework_guidance
+        guidance = framework_guidance("django")
+        args = self.review_args()
+        selected = args + ["--framework", "django"]
+        live = ["--allow-provider-transfer", "--approved-context", self.context.context_hmac_sha256]
+        approval = ["--approved-guidance", guidance.summary()["guidance_sha256"]]
+        checkpoint = self.root / "checkpoint"
+        with self.factory() as factory:
+            code, out, err = self.invoke(args + ["--dry-run"])
+            self.assertEqual(code, 0, err)
+            original = json.loads(out)["source_review"]
+            code, out, err = self.invoke(selected + ["--dry-run"])
+            self.assertEqual(code, 0, err)
+            preview = json.loads(out)["source_review"]
+            self.assertEqual(preview["framework_guidance"], guidance.summary())
+            self.assertGreater(preview["planned_prompt_bytes"], original["planned_prompt_bytes"])
+            self.assertEqual(self.invoke(selected + live)[0], 2)
+            self.assertEqual(self.invoke(args + live + approval)[0], 2)
+            self.assertEqual(self.invoke(selected + ["--dry-run"] + approval)[0], 2)
+            self.assertEqual(self.invoke(["assessment-run", "--run-dir", str(self.bundle),
+                                          "--all-candidates", "--framework", "django", "--dry-run"])[0], 2)
+            factory.assert_not_called()
+            code, out, err = self.invoke(selected + live + approval + ["--checkpoint-dir", str(checkpoint)])
+            self.assertEqual(code, 0, err)
+            report = json.loads(out)
+            self.assertEqual(report["execution"]["source_review"], preview)
+            self.assertEqual(report["findings"][0]["execution"]["framework_guidance_sha256"],
+                             guidance.summary()["guidance_sha256"])
+            self.assertEqual(len(self.calls), 3)
+            self.assertEqual(len({call[-1] for call in self.calls}), 3)
+            for _, prompt, _, data, role, _ in self.calls:
+                self.assertIn(guidance.text(role).encode(), prompt)
+                self.assertEqual(len(prompt), preview["prompt_bytes_by_role"][role.value])
+                self.assertNotIn(b"PRIVATE-REVIEW-TEXT", prompt)
+                self.assertNotIn(b"PRIVATE-OMITTED", prompt)
+                self.assertEqual(data["source_review_context"]["slices"][0]["source"],
+                                 "selected_line_two\nselected_line_three\n")
+            self.assertNotIn("get_queryset", out)
+            factory.reset_mock()
+            resume = ["--resume-checkpoint", str(checkpoint), "--dry-run"]
+            self.assertEqual(self.invoke(args + resume)[0], 2)
+            self.assertEqual(self.invoke(args + ["--framework", "spring"] + resume)[0], 2)
+            code, out, err = self.invoke(selected + resume)
+            self.assertEqual(code, 0, err)
+            self.assertEqual(json.loads(out)["checkpoint"]["completed_roles"], 3)
+            factory.assert_not_called()
+
+    def test_retest_changed_guidance_is_not_comparable_with_same_context(self):
+        from magi_sec.application.framework_guidance import framework_guidance
+        bundle, ident = self.prepare("round-2")
+        reports = []
+        with self.factory():
+            for index, framework, args in ((1, "django", self.review_args()),
+                                           (2, "spring", self.review_args(bundle=bundle, ident=ident))):
+                guidance = framework_guidance(framework).summary()
+                code, out, err = self.invoke(args + ["--framework", framework, "--allow-provider-transfer",
+                    "--approved-context", self.context.context_hmac_sha256,
+                    "--approved-guidance", guidance["guidance_sha256"]])
+                self.assertEqual(code, 0, err)
+                path = self.root / f"guided-{index}.json"
+                path.write_text(out)
+                reports.append(path)
+        result = compare_assessments(*reports, KEY)
+        self.assertTrue(result["has_warnings"])
+        self.assertTrue(result["findings"][0]["framework_guidance_changed"])
+        self.assertFalse(result["findings"][0]["review_context_changed"])
+        self.assertEqual(result["findings"][0]["decision_change"], "NOT_COMPARABLE")

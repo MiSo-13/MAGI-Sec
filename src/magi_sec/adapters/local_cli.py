@@ -10,6 +10,7 @@ import re
 import tempfile
 import time
 
+from magi_sec.application.framework_guidance import FrameworkGuidance
 from magi_sec.application.execution import Client, ParticipantConfig, SessionResult
 from magi_sec.application.review import MAX_INPUT_BYTES, VERDICT_SCHEMA, ReviewRequest
 from magi_sec.domain.models import AssessmentState, ParticipantRole
@@ -63,8 +64,10 @@ class ProbeResult:
 
 
 def build_prompt(request: ReviewRequest, role: ParticipantRole, run_id: str,
-                 *, source_context: dict | None = None) -> bytes:
+                 *, source_context: dict | None = None, guidance: FrameworkGuidance | None = None) -> bytes:
     """Send approved metadata and, optionally, a previously bound source selection."""
+    if guidance is not None and source_context is None:
+        raise ValueError("framework guidance requires approved source context")
     candidate = request.candidate
     data = {
         "scope_id": candidate.scope_id, "candidate_id": candidate.candidate_id,
@@ -97,6 +100,7 @@ def build_prompt(request: ReviewRequest, role: ParticipantRole, run_id: str,
         "NOT_DETECTED is scoped non-detection, not proof of safety. "
         + source_instructions +
         f"Role: {role.value}. Run ID: {run_id}. {ROLE_PROMPTS[role]}\n"
+        + (guidance.text(role) if guidance is not None else "") +
         f"Return one JSON object with schema_version {VERDICT_SCHEMA}. Copy scope_id, candidate_id, "
         "round_id, assigned role and run_id exactly. Provide verdict, concise sanitized rationale, "
         "evidence_ids (only existing observation IDs), checks_attempted and limitations. "

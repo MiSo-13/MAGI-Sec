@@ -585,3 +585,82 @@ class SourceReviewPlanTests(unittest.TestCase):
             self.assertNotEqual(json.loads(out)["plan_hmac_sha256"], plan["plan_hmac_sha256"])
             self.assertEqual(self.invoke(self.run_args() + ["--resume-checkpoint", str(path), "--dry-run"])[0], 2)
             factory.assert_not_called()
+
+    def test_guided_plan_v3_seals_checklist_and_budget_without_changing_v1(self):
+        from magi_sec.adapters.source_review_plan import GUIDED_PLAN_SCHEMA
+        from magi_sec.application.framework_guidance import framework_guidance
+        guidance = framework_guidance("spring")
+        original = self.create_plan()
+        self.assertEqual(original["schema_version"], PLAN_SCHEMA)
+        self.plan_path = self.root / "guided.json"
+        code, out, err = self.invoke(self.prepare_args(extra=("--framework", "spring")))
+        self.assertEqual(code, 0, err)
+        summary = json.loads(out)
+        self.assertEqual(summary["schema_version"], GUIDED_PLAN_SCHEMA)
+        self.assertEqual(summary["framework_guidance"], guidance.summary())
+        expected_extra = len(self.ids) * sum(len(guidance.text(role).encode()) for role in ParticipantRole)
+        self.assertEqual(summary["planned_prompt_bytes"], original["planned_prompt_bytes"] + expected_extra)
+        raw = json.loads(self.plan_path.read_bytes())
+        seal = raw.pop("plan_hmac_sha256")
+        self.assertEqual(seal, keyed_digest(KEY, b"source-review-plan/3", canonical_json(raw)))
+        with self.factory() as factory:
+            code, out, err = self.invoke(self.run_args() + ["--dry-run"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(json.loads(out)["source_review_plan"], summary)
+            self.assertEqual(self.invoke(self.run_args() + ["--framework", "django", "--dry-run"])[0], 2)
+            self.assertEqual(self.invoke(self.run_args() + ["--allow-provider-transfer",
+                                                           "--approved-context-plan", original["plan_hmac_sha256"]])[0], 2)
+            factory.assert_not_called()
+            code, out, err = self.invoke(self.run_args() + ["--allow-provider-transfer", "--approved-context-plan", seal])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(sum(len(call[1]) for call in self.calls), summary["planned_prompt_bytes"])
+            for _, prompt, _, role, _ in self.calls:
+                self.assertIn(guidance.text(role).encode(), prompt)
+                self.assertNotIn(b"PRIVATE-ROLE-VOTE", prompt)
+            self.assertNotIn("SecurityFilterChain", out)
+        # Re-sealing a stale or unknown reference with the local key still fails
+        # reconstruction against the trusted installed checklist.
+        raw["framework_guidance"]["guidance_sha256"] = "0" * 64
+        raw["plan_hmac_sha256"] = keyed_digest(KEY, b"source-review-plan/3", canonical_json(raw))
+        self.plan_path.write_bytes(canonical_json(raw))
+        with self.factory() as factory:
+            self.assertEqual(self.invoke(self.run_args() + ["--dry-run"])[0], 2)
+            factory.assert_not_called()
+        self.plan_path = self.root / "budget.json"
+        self.assertEqual(self.invoke(self.prepare_args(extra=("--framework", "spring", "--max-prompt-bytes",
+                                                              str(summary["planned_prompt_bytes"] - 1))))[0], 2)
+        self.assertFalse(self.plan_path.exists())
+
+    def test_guided_relation_plan_reserves_all_guided_base_prompts_and_warns(self):
+        from magi_sec.application.framework_guidance import framework_guidance
+        guidance = framework_guidance("django")
+        self.graph_fixture()
+        code, out, err = self.invoke(self.graph_args("--relation-depth", "2"))
+        self.assertEqual(code, 0, err)
+        generic = json.loads(out)
+        guided_base = generic["relations"]["base_planned_prompt_bytes"] + len(self.ids) * sum(
+            len(guidance.text(role).encode()) for role in ParticipantRole)
+        self.plan_path = self.root / "guided-related.json"
+        code, out, err = self.invoke(self.graph_args("--relation-depth", "2", "--framework", "django",
+                                                   "--max-prompt-bytes", str(guided_base)))
+        self.assertEqual(code, 3, err)
+        summary = json.loads(out)
+        self.assertEqual(summary["planned_prompt_bytes"], guided_base)
+        self.assertEqual(summary["relations"]["base_planned_prompt_bytes"], guided_base)
+        self.assertEqual(summary["relations"]["related_planned_prompt_bytes"], 0)
+        self.assertTrue(summary["relation_warnings"])
+        self.assertEqual(summary["candidate_ids"], self.ids)
+        with self.factory():
+            code, out, err = self.invoke(self.run_args() + ["--allow-provider-transfer",
+                                                           "--approved-context-plan", summary["plan_hmac_sha256"]])
+        self.assertEqual(code, 3, err)
+        self.assertEqual(sum(len(call[1]) for call in self.calls), guided_base)
+        saved = self.root / "guided-report.json"
+        saved.write_text(out)
+        code, out, err = self.invoke(["assessment-status", "--run-dir", str(self.bundle), "--report", str(saved)])
+        self.assertEqual(code, 3, err)
+        self.assertTrue(json.loads(out)["relation_plan_warnings"])
+        self.plan_path = self.root / "guided-impossible.json"
+        self.assertEqual(self.invoke(self.graph_args("--framework", "django",
+                                                     "--max-prompt-bytes", str(guided_base - 1)))[0], 2)
+        self.assertFalse(self.plan_path.exists())

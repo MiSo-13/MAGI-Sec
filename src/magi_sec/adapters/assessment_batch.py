@@ -9,6 +9,7 @@ from pathlib import Path
 
 from magi_sec.application.detector_identity import DetectorInputError
 from magi_sec.application.execution import Client, ParticipantConfig
+from magi_sec.application.framework_guidance import require_guidance_approval
 from magi_sec.application.review_profiles import PROFILES
 from magi_sec.domain.models import ParticipantRole
 
@@ -94,6 +95,7 @@ def run_batch(
     configs: Mapping[ParticipantRole, ParticipantConfig],
     executables: Mapping[Client, str | None], *, allow_provider_transfer: bool,
     source_review: SourceReviewBinding | None = None, approved_context: str | None = None,
+    approved_guidance: str | None = None,
     source_plan: SourceReviewPlan | None = None, approved_context_plan: str | None = None,
     review_profile: str | None = None, selection_strategy: str | None = None,
     custom_profile: ProfileReference | None = None,
@@ -102,6 +104,7 @@ def run_batch(
 ) -> dict:
     """Run selected requests sequentially, without retries or peer verdicts."""
     _validate_profile(review_profile, selection_strategy, custom_profile)
+    require_guidance_approval(source_review.guidance if source_review is not None else None, approved_guidance)
     if source_plan is not None and (source_review is not None or approved_context is not None):
         raise DetectorInputError("choose either a single source context or a source review plan")
     if source_plan is not None:
@@ -153,6 +156,8 @@ def run_batch(
                 binding = bindings.get(finding["candidate_id"])
                 if binding is not None:
                     finding["execution"]["source_context_hmac_sha256"] = binding.context.context_hmac_sha256
+                    if binding.guidance is not None:
+                        finding["execution"]["framework_guidance_sha256"] = binding.guidance.summary()["guidance_sha256"]
         report["execution"] = {
             **preview, **batch.summary(),
             **({"checkpoint": {**checkpoint.summary(), "reused_roles": reused}}

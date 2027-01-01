@@ -119,3 +119,10 @@ unmatched accounting, and unresolved states. This establishes a repeatable
 baseline for prompt or provider comparisons; actual model runs, runtime
 verification, broader independent fixtures and recall/cost measurement
 remain separate release gates.
+
+[Framework-specific source review guidance](framework-guidance.ko.md) adds
+optional versioned Django/DRF and Spring MVC/Security checklists to discovery
+and independent source review, with exact guided plan budgets, approval and
+checkpoint binding. The earlier source discovery benchmark can record a
+declared guide for before/after comparisons. Actual precision/recall and cost
+improvements remain unmeasured; no execution or coverage authority is added.

@@ -24,6 +24,7 @@ from magi_sec.adapters.source_benchmark import (
 )
 from magi_sec.adapters.source_benchmark_corpus import CORPUS_NAMES
 from magi_sec.application.detector_identity import DetectorInputError
+from magi_sec.application.framework_guidance import FRAMEWORKS, framework_guidance
 from magi_sec.application.review import ReviewInputError
 
 from .common import (
@@ -118,7 +119,7 @@ def _source_benchmark_prepare(args: argparse.Namespace) -> int:
 
 def _source_benchmark_evaluate(args: argparse.Namespace) -> int:
     try:
-        report = evaluate_source_benchmark(args.context, args.input, evidence_key())
+        report = evaluate_source_benchmark(args.context, args.input, evidence_key(), framework_guidance(args.framework))
     except (OSError, ValueError):
         print("magi-sec: invalid source benchmark context or candidate document", file=sys.stderr)
         return 2
@@ -155,5 +156,6 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     proposals = source_evaluate.add_mutually_exclusive_group(required=True)
     proposals.add_argument("--input", type=Path, help="Discovery candidate JSON file.")
     proposals.add_argument("--unavailable", action="store_true", help="Explicitly record that no discovery result was available.")
+    source_evaluate.add_argument("--framework", choices=FRAMEWORKS, help="Declare the guidance used for this discovery result; not provider attestation.")
     source_evaluate.add_argument("--format", choices=("json", "markdown"), default="json")
     source_evaluate.set_defaults(handler=_source_benchmark_evaluate)

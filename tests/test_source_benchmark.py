@@ -232,3 +232,43 @@ class SourceBenchmarkTests(unittest.TestCase):
             for forbidden in (b"expected_positive", b"accepted_cwes", b"anchor_start", b"label_registry", KEY.hex().encode()):
                 self.assertNotIn(forbidden, prompt)
             self.assertEqual(self.score()["metrics"]["true_positive"], 3)
+
+    def test_framework_guided_discovery_requires_both_approvals_and_records_bytes(self):
+        from magi_sec.application.framework_guidance import framework_guidance
+        preview = self.prepare("django")
+        guidance = framework_guidance("django")
+        response = canonical_json({"schema_version": "magi-source-candidates/1", "state": "COMPLETED",
+                                   "candidates": [candidate(case) for case in source_cases("django")
+                                                  if case.expected_positive]})
+        args = ["source-discover-run", "--context", str(self.context), "--client", "claude",
+                "--framework", "django"]
+        with patch("magi_sec.commands.source.LocalCLIAdapter") as client:
+            client.return_value.run_structured.return_value = StructuredResult(AssessmentState.COMPLETED, "synthetic", response)
+            code, out, err = self.invoke(args + ["--dry-run"])
+            self.assertEqual(code, 0, err)
+            guided = json.loads(out)
+            self.assertEqual(guided["framework_guidance"], guidance.summary())
+            self.assertEqual(guided["prompt_bytes"], preview["prompt_bytes"] + len(guidance.text().encode()))
+            base = args + ["--allow-provider-transfer", "--output", str(self.proposals)]
+            context_approval = ["--approved-context", guided["context_hmac_sha256"]]
+            guide_approval = ["--approved-guidance", guided["framework_guidance"]["guidance_sha256"]]
+            self.assertEqual(self.invoke(base + context_approval)[0], 2)
+            self.assertEqual(self.invoke(base + guide_approval)[0], 2)
+            self.assertEqual(self.invoke(base + context_approval + ["--approved-guidance", "wrong"])[0], 2)
+            self.assertEqual(self.invoke(args + ["--dry-run"] + guide_approval)[0], 2)
+            self.assertFalse(self.proposals.exists())
+            client.assert_not_called()
+            code, out, err = self.invoke(base + context_approval + guide_approval)
+            self.assertEqual(code, 0, err)
+            prompt = client.return_value.run_structured.call_args.args[0]
+            context = load_source_context(self.context.read_bytes(), KEY)
+            self.assertEqual(prompt.replace(guidance.text().encode(), b"", 1), discovery_prompt(context))
+            self.assertIn(b"get_queryset", prompt)
+            self.assertNotIn(b"SecurityFilterChain", prompt)
+        code, out, err = self.invoke(["source-benchmark-evaluate", "--context", str(self.context),
+                                     "--input", str(self.proposals), "--framework", "django"])
+        self.assertEqual(code, 0, err)
+        report = json.loads(out)
+        self.assertEqual(report["declared_framework_guidance"], guidance.summary())
+        self.assertEqual(report["prompt_bytes"], guided["prompt_bytes"])
+        self.assertFalse(report["proposal_origin_verified"])

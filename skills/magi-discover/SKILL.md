@@ -58,6 +58,14 @@ not a sandbox or an authority to expand access.
    (no rewrite, no additional configuration). Use only match coordinates,
    never tool output as evidence or a vote. If neither tool is approved,
    fall back to targeted reads of the same approved files.
+   If the operator explicitly requests framework-specific guidance, focus on
+   applicable controls only: Django/DRF effective view/action permissions,
+   scoped querysets, object checks and serializer fields; or Spring Security
+   filter chains, request/method authorization and principal-scoped repository
+   access. For either, consider relevant session/CSRF, data and file boundaries.
+   Do not assume missing context is a flaw or auto-select guidance from source.
+   In the hosted workflow use the matching `--framework` option and exact
+   guidance digest approval in addition to the source context approval.
    Perform a read-only review of those files. Look for missing authentication,
    object/tenant-level authorization, unsafe handling of user-controlled data,
    sensitive-data exposure, unsafe defaults and trust-boundary violations.
