@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import os
 from pathlib import Path
 import shutil
@@ -23,23 +24,38 @@ PRIVATE_ENV = {
 }
 
 
-def native_executable(name: str, selected: str | None = None) -> Path | None:
-    """Resolve a trusted installed ELF executable (not a shell/Node shim)."""
+@dataclass(frozen=True, slots=True)
+class NativeExecutableCheck:
+    path: Path | None
+    detail: str | None = None
+
+
+def inspect_native_executable(name: str, selected: str | None = None) -> NativeExecutableCheck:
+    """Return a trusted-binary resolution or a fixed, non-path diagnostic."""
     if sys.platform != "linux":
-        return None
-    found = selected if selected is not None else shutil.which(name)
-    if not found:
-        return None
+        return NativeExecutableCheck(None, "unsupported_platform")
     try:
+        found = selected if selected is not None else shutil.which(name)
+        if not found:
+            return NativeExecutableCheck(None, "not_found")
         path = Path(found).resolve(strict=True)
-        if not path.is_file() or not os.access(path, os.X_OK):
-            return None
+        if not path.is_file():
+            return NativeExecutableCheck(None, "not_regular_file")
+        if not os.access(path, os.X_OK):
+            return NativeExecutableCheck(None, "not_executable")
         with path.open("rb") as stream:
             if stream.read(4) != b"\x7fELF":
-                return None
-        return path
-    except (OSError, RuntimeError):
-        return None
+                return NativeExecutableCheck(None, "not_native_elf")
+        return NativeExecutableCheck(path)
+    except FileNotFoundError:
+        return NativeExecutableCheck(None, "not_found")
+    except (OSError, RuntimeError, ValueError):
+        return NativeExecutableCheck(None, "unreadable_or_invalid_path")
+
+
+def native_executable(name: str, selected: str | None = None) -> Path | None:
+    """Resolve a trusted installed ELF executable (not a shell/Node shim)."""
+    return inspect_native_executable(name, selected).path
 
 
 def sandbox_argv(

@@ -12,7 +12,7 @@ from magi_sec.adapters.local_cli import (
     _claude_verdict, _parse_version, build_prompt, client_arguments,
 )
 from magi_sec.adapters.process import ProcessResult, bounded_process
-from magi_sec.adapters.sandbox import PRIVATE_ENV, sandbox_argv
+from magi_sec.adapters.sandbox import NativeExecutableCheck, PRIVATE_ENV, sandbox_argv
 from magi_sec.application.execution import Client, ParticipantConfig
 from magi_sec.application.review import parse_request
 from magi_sec.domain.models import AssessmentState, ParticipantRole
@@ -24,8 +24,8 @@ ROLE = ParticipantRole.ANALYZER
 
 class LocalCLITests(unittest.TestCase):
     def adapter(self, client=Client.CODEX, consent=True):
-        with patch("magi_sec.adapters.local_cli.native_executable",
-                   side_effect=lambda name, selected=None: Path(f"/trusted/{name}")):
+        with patch("magi_sec.adapters.local_cli.inspect_native_executable",
+                   side_effect=lambda name, selected=None: NativeExecutableCheck(Path(f"/trusted/{name}"))):
             return LocalCLIAdapter(client, allow_provider_transfer=consent, timeout=5)
 
     def test_no_consent_no_process(self):
@@ -103,6 +103,46 @@ class LocalCLITests(unittest.TestCase):
             result = adapter.probe()
         self.assertFalse(result.ready)
         self.assertEqual(result.diagnostic, "required_codex_controls_unavailable")
+        self.assertEqual(result.failed_stage, "codex_features")
+        self.assertEqual(result.detail, "missing_controls")
+        self.assertEqual(result.missing_controls, tuple(name for name in CODEX_DISABLED if name != "shell_tool"))
+
+    def test_probe_reports_exact_missing_flag_not_prefix(self):
+        adapter = self.adapter(Client.CLAUDE)
+        help_text = " ".join(flag if flag != "--tools" else "--tools-legacy" for flag in CLAUDE_HELP)
+        with patch.object(adapter, "_invoke", side_effect=[
+                ProcessResult(0, b"2.1.268 (Claude Code)"), ProcessResult(0, help_text.encode())]):
+            result = adapter.probe()
+        self.assertFalse(result.ready)
+        self.assertEqual(result.failed_stage, "client_help")
+        self.assertEqual(result.missing_controls, ("--tools",))
+
+    def test_failed_global_help_stops_before_feature_probe(self):
+        adapter = self.adapter()
+        results = [
+            ProcessResult(0, b"codex-cli 0.172.0"),
+            ProcessResult(0, " ".join(CODEX_HELP).encode()),
+            ProcessResult(0, b"--no-daemon-extra --ask-for-approval"),
+        ]
+        with patch.object(adapter, "_invoke", side_effect=results) as invoke:
+            result = adapter.probe()
+        self.assertFalse(result.ready)
+        self.assertEqual(result.failed_stage, "codex_global_help")
+        self.assertEqual(result.missing_controls, ("--no-daemon",))
+        self.assertEqual(invoke.call_count, 3)
+
+    def test_probe_failure_does_not_expose_process_output_or_arbitrary_error(self):
+        for error, expected in (("timeout", "timeout"), ("output_limit", "output_limit"),
+                                (None, "nonzero_exit"), ("private-error-text", "unexpected_process_error")):
+            adapter = self.adapter()
+            with self.subTest(error=error), patch.object(adapter, "_invoke",
+                    return_value=ProcessResult(1, b"private-output", error)) as invoke:
+                result = adapter.probe()
+                self.assertEqual(result.failed_stage, "version")
+                self.assertEqual(result.detail, expected)
+                self.assertEqual(result.diagnostic, "sandbox_or_version_probe_failed")
+                self.assertNotIn("private-", repr(result))
+                invoke.assert_called_once()
 
     def test_probe_passes_claude_only_when_required_options_present(self):
         adapter = self.adapter(Client.CLAUDE)
