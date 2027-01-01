@@ -111,3 +111,11 @@ bounded failed/in-flight retries under exact resume approval. This reduces
 avoidable repeated inference after interruption; provider usage, distributed
 durability, rollback prevention, cross-round caching and real mixed-provider
 acceptance are still separate gates.
+
+[Source discovery quality benchmark](source-benchmark.ko.md) provides a
+fixed balanced twelve-case Spring/Django static source corpus and strict
+offline proposal scoring with framework/control breakdown, duplicate and
+unmatched accounting, and unresolved states. This establishes a repeatable
+baseline for prompt or provider comparisons; actual model runs, runtime
+verification, broader independent fixtures and recall/cost measurement
+remain separate release gates.

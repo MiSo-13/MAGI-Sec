@@ -19,6 +19,10 @@ from magi_sec.adapters.benchmark_batch import (
     preview_benchmark_batch,
     run_benchmark_batch,
 )
+from magi_sec.adapters.source_benchmark import (
+    prepare_source_benchmark, evaluate_source_benchmark, render_source_benchmark_markdown,
+)
+from magi_sec.adapters.source_benchmark_corpus import CORPUS_NAMES
 from magi_sec.application.detector_identity import DetectorInputError
 from magi_sec.application.review import ReviewInputError
 
@@ -102,6 +106,27 @@ def _benchmark_run(args: argparse.Namespace) -> int:
     return 3 if report["has_warnings"] or report["execution"]["stop_reason"] != "NONE" else 0
 
 
+def _source_benchmark_prepare(args: argparse.Namespace) -> int:
+    try:
+        report = prepare_source_benchmark(args.output, evidence_key(), args.corpus)
+    except (OSError, ValueError):
+        print("magi-sec: source benchmark preparation refused or output unavailable", file=sys.stderr)
+        return 2
+    sys.stdout.write(json.dumps(report, ensure_ascii=True, indent=2) + "\n")
+    return 0
+
+
+def _source_benchmark_evaluate(args: argparse.Namespace) -> int:
+    try:
+        report = evaluate_source_benchmark(args.context, args.input, evidence_key())
+    except (OSError, ValueError):
+        print("magi-sec: invalid source benchmark context or candidate document", file=sys.stderr)
+        return 2
+    sys.stdout.write(render_source_benchmark_markdown(report) if args.format == "markdown"
+                     else json.dumps(report, ensure_ascii=True, indent=2) + "\n")
+    return 3 if report["has_warnings"] else 0
+
+
 def register_run(subparsers: argparse._SubParsersAction) -> None:
     benchmark_run = subparsers.add_parser("benchmark-run", help="Run bounded hosted reviews and score the fixed benchmark.")
     add_batch_options(benchmark_run, _benchmark_run, DEFAULT_BENCHMARK_MAX_SESSIONS)
@@ -120,3 +145,15 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     benchmark_evaluate.add_argument("--run-dir", required=True, type=Path)
     benchmark_evaluate.add_argument("--format", choices=("json", "markdown"), default="json")
     benchmark_evaluate.set_defaults(handler=_benchmark_evaluate)
+
+    source_prepare = subparsers.add_parser("source-benchmark-prepare", help="Prepare a sealed fixed source discovery corpus.")
+    source_prepare.add_argument("--corpus", choices=CORPUS_NAMES, default="all")
+    source_prepare.add_argument("--output", type=Path, required=True)
+    source_prepare.set_defaults(handler=_source_benchmark_prepare)
+    source_evaluate = subparsers.add_parser("source-benchmark-evaluate", help="Score discovery proposals against the fixed source labels offline.")
+    source_evaluate.add_argument("--context", type=Path, required=True)
+    proposals = source_evaluate.add_mutually_exclusive_group(required=True)
+    proposals.add_argument("--input", type=Path, help="Discovery candidate JSON file.")
+    proposals.add_argument("--unavailable", action="store_true", help="Explicitly record that no discovery result was available.")
+    source_evaluate.add_argument("--format", choices=("json", "markdown"), default="json")
+    source_evaluate.set_defaults(handler=_source_benchmark_evaluate)

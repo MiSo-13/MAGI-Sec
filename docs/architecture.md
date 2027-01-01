@@ -360,3 +360,18 @@ for incomplete roles, with three attempts per role across a checkpoint.
 Peer votes and checkpoint content are never put in prompts. This is not a
 provider-side exactly-once guarantee, rollback protection, sandbox
 attestation or cross-round cache. See [hosted batch resume](batch-review.md#resume-an-interrupted-review-optional).
+
+### Fixed source-discovery quality benchmark
+
+The separate `source-benchmark-prepare` / `source-benchmark-evaluate`
+workflow constructs standard sealed source contexts from twelve fixed public
+Django and Spring source snippets. It binds a versioned label registry to the
+snapshot scope and regenerates the exact context before scoring. A valid
+candidate must match the fixed file, one allowed CWE, its policy anchor and a
+bounded range. One case contributes at most one prediction; duplicate and
+unmatched rows reduce strict proposal precision. Missing matches in partial,
+failed or unavailable discovery are unresolved, not negative predictions.
+Existing provider-independent discovery, transfer approval, evidence policy
+and three-role consensus are unchanged. Static labels and offline scores do
+not constitute runtime evidence, external model attribution or general
+precision/recall. See [source discovery evaluation](source-benchmark.ko.md).
