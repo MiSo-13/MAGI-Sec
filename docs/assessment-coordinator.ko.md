@@ -7,11 +7,11 @@ Deep 또는 직접 관리하는 프로필과 프로젝트 정책을 선택할 �
 
 ## 1. 스킬 설치 (선택)
 
-신뢰하는 MAGI-Sec 체크아웃에서 CLI를 설치한 후, 승인된 프로젝트로
-스킬을 복사합니다.
+신뢰하는 MAGI-Sec 패키지를 설치한 후, 승인된 프로젝트로 내장
+스킬을 복사합니다. 별도 소스 체크아웃은 필요하지 않습니다.
 
 ```bash
-magi-sec install-skill --checkout . --project /path/to/project --client codex --skill all
+magi-sec install-skill --project /path/to/project --client codex --skill all
 ```
 
 Claude는 `--client claude`, 두 클라이언트는 `--client both`를

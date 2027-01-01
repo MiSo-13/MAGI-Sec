@@ -11,9 +11,10 @@ requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = ["packaging>=24.2"]
 classifiers = [
-    "Development Status :: 1 - Planning",
+    "Development Status :: 3 - Alpha",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Security",
 ]
 
@@ -27,8 +28,15 @@ magi-sec = "magi_sec.cli:main"
 Homepage = "https://github.com/MiSo-13/MAGI-Sec"
 Issues = "https://github.com/MiSo-13/MAGI-Sec/issues"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.setuptools]
+# Map the canonical root skills directory into the installed package without
+# maintaining a duplicate copy. Include the Spring fixture namespace explicitly.
+packages = ["magi_sec", "magi_sec.adapters", "magi_sec.adapters.spring_lab", "magi_sec.application", "magi_sec.commands", "magi_sec.domain", "magi_sec._bundled_skills"]
+
+[tool.setuptools.package-dir]
+magi_sec = "src/magi_sec"
+"magi_sec._bundled_skills" = "skills"
 
 [tool.setuptools.package-data]
 "magi_sec.adapters" = ["spring_lab/*.java", "spring_lab/*.json", "spring_lab/*.xml"]
+"magi_sec._bundled_skills" = ["*/SKILL.md", "*/references/*.md"]

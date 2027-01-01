@@ -7,10 +7,10 @@ MAGI-Sec은 기본 설치 및 CI에서 별도의 보안/코드 탐색 도구를
 
 ## 스킬 설치
 
-신뢰할 수 있는 MAGI-Sec 체크아웃에서:
+신뢰할 수 있는 MAGI-Sec 패키지를 설치한 후:
 
 ```bash
-magi-sec install-skill --checkout . --project /path/to/approved-project \
+magi-sec install-skill --project /path/to/approved-project \
   --client both --skill magi-setup
 ```
 
@@ -18,7 +18,7 @@ Codex만 사용하면 `--client codex`, Claude Code만 사용하면
 `--client claude`입니다. 이 명령은 공통 스킬 파일만 복사하며
 CodeGraph나 ast-grep을 설치하지 않습니다. 기존 파일과 충돌하면
 덮어쓰지 않습니다. 최신 탐색 및 리뷰 스킬을 사용하려면 기존
-설치를 별도로 백업하고 신뢰한 최신 체크아웃에서 재설치하세요.
+설치를 직접 검토·백업한 뒤 신뢰한 패키지 또는 명시한 체크아웃으로 재설치하세요.
 
 ## 설치 순서
 

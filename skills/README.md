@@ -4,9 +4,11 @@ The canonical [magi-review](magi-review/SKILL.md) skill guides one
 independent, authorized read-only review and uses the shared
 [verdict contract](magi-review/references/verdict.md).
 
-Install it from a trusted checkout into a consuming project using
-`magi-sec install-skill --checkout . --project /path/to/project --client both`
+Install it from the trusted installed MAGI-Sec package into a consuming project using
+`magi-sec install-skill --project /path/to/project --client both`
 (or choose `codex` or `claude`). See the [manual review guide](../docs/manual-review.md).
+The package bundles these canonical files directly; use an explicit
+`--checkout /path/to/trusted/MAGI-Sec` to choose a source checkout instead.
 Actual client discovery/invocation and autonomous orchestration remain unverified.
 
 

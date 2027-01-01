@@ -1,10 +1,13 @@
 """Project-local skill installation cannot overwrite user skills."""
 
 from pathlib import Path
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import tempfile
 import unittest
 from unittest.mock import patch
 
+from magi_sec.cli import main
 from magi_sec.skill_install import (
     ALL_SKILLS, ASSESS_FILES, ASSESS_SKILL, SKILLS, DISCOVERY_FILES, DISCOVERY_SKILL,
     SETUP_FILES, SETUP_SKILL, SKILL_FILES, SKILL_NAME, SkillInstallError, install_skill,
@@ -161,3 +164,61 @@ class SkillInstallTests(unittest.TestCase):
             self.assertEqual(list((project / ".agents/skills").iterdir()), [existing[0]])
             self.assertEqual((existing[0] / "SKILL.md").read_bytes(),
                              (ROOT / "skills" / SKILL_NAME / "SKILL.md").read_bytes())
+
+
+    def test_bundled_all_matches_canonical_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            # The default must use installed resources, not a target-controlled
+            # lookalike skills directory.
+            decoy = project / "skills" / SKILL_NAME
+            decoy.mkdir(parents=True)
+            (decoy / "SKILL.md").write_text("untrusted target-local content")
+            args = ["install-skill", "--project", str(project), "--client", "both", "--skill", "all"]
+            with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                self.assertEqual(main(args), 0)
+                self.assertEqual(main(args), 0)
+            for client in (".agents", ".claude"):
+                for name, files in SKILLS.items():
+                    destination = project / client / "skills" / name
+                    self.assertEqual({p.relative_to(destination) for p in destination.rglob("*") if p.is_file()},
+                                     set(files))
+                    for relative in files:
+                        self.assertEqual((destination / relative).read_bytes(),
+                                         (ROOT / "skills" / name / relative).read_bytes())
+
+    def test_bundled_conflict_refuses_both_and_no_checkout_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            conflict = project / ".claude" / "skills" / ASSESS_SKILL
+            conflict.mkdir(parents=True)
+            (conflict / "SKILL.md").write_text("user skill")
+            with self.assertRaises(SkillInstallError):
+                install_skill(None, project, "both", ALL_SKILLS)
+            self.assertFalse((project / ".agents").exists())
+            self.assertEqual((conflict / "SKILL.md").read_text(), "user skill")
+            # An explicit but invalid checkout must never silently fall back.
+            with self.assertRaises(SkillInstallError):
+                install_skill(project, project, "codex", ALL_SKILLS)
+            self.assertFalse((project / ".agents").exists())
+
+    def test_missing_bundled_resource_fails_before_writes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            root = project / "incomplete-package"
+            root.mkdir()
+            with patch("magi_sec.skill_install.package_files", return_value=root), \
+                    self.assertRaises(SkillInstallError):
+                install_skill(None, project, "both", ALL_SKILLS)
+            self.assertFalse((project / ".agents").exists())
+            self.assertFalse((project / ".claude").exists())
+
+    def test_missing_resource_import_returns_clear_cli_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            with patch("magi_sec.skill_install.package_files", side_effect=ModuleNotFoundError), \
+                    redirect_stdout(StringIO()), redirect_stderr(StringIO()) as err:
+                status = main(["install-skill", "--project", str(project), "--client", "codex"])
+            self.assertEqual(status, 2)
+            self.assertIn("skill installation failed", err.getvalue())
+            self.assertFalse((project / ".agents").exists())

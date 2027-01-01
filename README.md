@@ -58,7 +58,7 @@ The security methodology will reference [OWASP WSTG](https://owasp.org/www-proje
 
 ## Development setup
 
-Python 3.12+ is required. The initial package has no runtime dependencies.
+Python 3.12+ is required. The small core depends on `packaging`; the optional Django lab requires additional dependencies.
 
 ```bash
 git clone https://github.com/MiSo-13/MAGI-Sec.git
@@ -75,12 +75,21 @@ These steps install the library and CLI and run regression tests. Try the [manua
 
 ## Start a review with Codex or Claude
 
-Install the optional coordinator and individual reviewer skills from a trusted
-checkout into an approved project (choose `codex`, `claude`, or `both`):
+The installed MAGI-Sec package includes all four canonical skills. From any working
+directory, copy them into an approved project (choose `codex`, `claude`, or `both`):
 
 ```bash
-magi-sec install-skill --checkout . --project /path/to/project --client codex --skill all
+magi-sec install-skill --project /path/to/project --client codex --skill all
 ```
+
+No separate checkout is needed for this copy step if the trusted package is
+already installed. To build an installable wheel from a trusted source checkout,
+use `python -m pip wheel --no-deps --wheel-dir dist .`; install the resulting
+wheel in a virtual environment. Use `magi-sec --version` to inspect the installed
+distribution. An explicit `--checkout /path/to/trusted/MAGI-Sec` still selects
+checkout skills rather than the bundled files. Conflicting existing skills are
+not overwritten. No external tools or clients are installed by this command.
+There is no published PyPI release yet.
 
 Ask your client to use **magi-assess** in Light, Deep, or a trusted custom
 profile. With an existing authorized detector plan and a locally supplied

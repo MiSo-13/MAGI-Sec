@@ -14,15 +14,18 @@ From a trusted MAGI-Sec checkout with Python 3.12+:
 
 ```bash
 python -m pip install .
-magi-sec install-skill --checkout . --project /path/to/authorized-project --client both
+magi-sec install-skill --project /path/to/authorized-project --client both
 ```
 
 Use `--client codex` or `--client claude` for a single client. This copies the same
 canonical skill to the consuming project's `.agents/skills/magi-review/` and/or
 `.claude/skills/magi-review/`. Installing a matching skill is a no-op; a conflict
 is refused before either destination is modified. No existing files are overwritten.
-The installer expects a trusted checkout, an existing project directory and no
-concurrent hostile filesystem modifications. It does not download anything or
+The default source is the canonical skill bundled in the trusted installed
+package; installation works from any directory. Explicitly select a trusted
+checkout using `--checkout /path/to/MAGI-Sec` if desired. A failed explicit
+checkout does not fall back to embedded skills. The installer expects an
+existing project directory and no concurrent hostile filesystem modifications. It does not download anything or
 install clients, and is not an atomic multi-directory transaction if a disk error occurs.
 If a conflict occurs, inspect and resolve it manually before retrying.
 

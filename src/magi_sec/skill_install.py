@@ -1,7 +1,9 @@
-"""Install the canonical skill from an explicitly selected trusted checkout."""
+"""Install canonical skills from the installed package or a trusted checkout."""
 
 from __future__ import annotations
 
+from importlib.resources import files as package_files
+from importlib.resources.abc import Traversable
 from pathlib import Path
 
 SKILL_NAME = "magi-review"
@@ -33,14 +35,17 @@ def _plain_file(path: Path) -> bool:
     return not path.is_symlink() and path.is_file()
 
 
-def _read_skill(checkout: Path, skill_name: str) -> dict[Path, bytes]:
-    source = checkout / "skills" / skill_name
-    for parent in (checkout / "skills", source, source / "references"):
-        _plain_directory(parent)
+def _read_skill(root: Traversable, skill_name: str) -> dict[Path, bytes]:
+    source = root.joinpath(skill_name)
+    for parent in (root, source, source.joinpath("references")):
+        if isinstance(parent, Path):
+            _plain_directory(parent)
+        if not parent.is_dir():
+            raise SkillInstallError("canonical skill directory missing")
     files: dict[Path, bytes] = {}
     for relative in SKILLS[skill_name]:
-        path = source / relative
-        if not _plain_file(path):
+        path = source.joinpath(*relative.parts)
+        if not path.is_file() or (isinstance(path, Path) and not _plain_file(path)):
             raise SkillInstallError("canonical skill file missing or not regular")
         with path.open("rb") as stream:
             data = stream.read(65537)
@@ -73,23 +78,35 @@ def _preflight_destination(base: Path, destination: Path, files: dict[Path, byte
 
 
 def install_skill(
-    checkout: Path, project: Path, client: str, skill_name: str = SKILL_NAME
+    checkout: Path | None, project: Path, client: str, skill_name: str = SKILL_NAME
 ) -> tuple[tuple[Path, str], ...]:
     """Install one canonical skill or the full set after preflighting every entry.
 
-    The caller must select a trusted MAGI checkout and project. This is not
+    The caller selects a trusted MAGI installation (or explicit checkout)
+    and project. This is not
     a sandbox against concurrent hostile filesystem mutation.
     """
     if client not in (*CLIENT_DIRS, "both"):
         raise SkillInstallError("unknown client")
     if skill_name not in (*SKILLS, ALL_SKILLS):
         raise SkillInstallError("unknown skill")
-    checkout = checkout.resolve(strict=True)
     project = project.resolve(strict=True)
-    if not checkout.is_dir() or not project.is_dir():
-        raise SkillInstallError("checkout and project must be existing directories")
+    if not project.is_dir():
+        raise SkillInstallError("project must be an existing directory")
+    if checkout is None:
+        # Never fall back to the working directory or a target project's skills.
+        # Missing package resources fail before any destination is created.
+        try:
+            root = package_files("magi_sec._bundled_skills")
+        except (ImportError, TypeError) as exc:
+            raise SkillInstallError("installed canonical skill resources missing") from exc
+    else:
+        checkout = checkout.resolve(strict=True)
+        if not checkout.is_dir():
+            raise SkillInstallError("checkout must be an existing directory")
+        root = checkout / "skills"
     names = tuple(SKILLS) if skill_name == ALL_SKILLS else (skill_name,)
-    inventory = {name: _read_skill(checkout, name) for name in names}
+    inventory = {name: _read_skill(root, name) for name in names}
     clients = tuple(CLIENT_DIRS) if client == "both" else (client,)
     plan: list[tuple[Path, str]] = []
     # Every source and every destination must pass before creating anything.
