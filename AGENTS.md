@@ -7,6 +7,7 @@ Build a provider-neutral, evidence-based security verification framework. Defaul
 - Read [product requirements](docs/requirements.md) for mandatory Codex/Claude Code interoperability, Nuclei integration and real-use acceptance gates. Keep CLAUDE.md a thin entry point to these shared rules.
 - Python 3.12+; source layout under `src/magi_sec/`. Keep consensus and domain policy independent from provider, CLI, storage, and network adapters.
 - Keep provider integrations optional and configuration-driven. Do not add paid services, credentials, external network calls, or new dependencies without documenting the need.
+- When an operator-approved local CodeGraph index covers exactly the authorized code, prefer focused symbol/call-path queries and targeted source reads over broad file dumps. Do not auto-install tools, modify MCP settings, expand scope or rely on graph output as evidence. Fall back to focused direct reads.
 - Prefer small changes with type annotations, clear names, and focused tests. Avoid unrelated refactoring.
 - Codex and Claude Code are first-class clients. Keep canonical skills shared and validate both discovery and invocation; do not mark a provider supported based only on a mock. Do not require users to install both clients for single-client mode.
 - Skills should follow the Agent Skills format (`SKILL.md` with metadata, clear activation and ordered workflow); put scripts and references beside the relevant skill. Do not duplicate large third-party rule catalogs.

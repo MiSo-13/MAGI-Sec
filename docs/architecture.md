@@ -50,6 +50,23 @@ a new file selection prevents comparable absence claims. This neither
 attests model access to the snapshot nor establishes vulnerability validation
 or complete coverage. It is not an OS sandbox for hostile concurrent writers.
 
+## Optional graph-guided source discovery
+
+[CodeGraph and source context](codegraph.ko.md) separates structural navigation
+from evidence and provider execution. Optional local staging copies exactly
+the verified snapshot files into a new private directory; MAGI never runs or
+installs CodeGraph or imports arbitrary graph output. A portable path/line
+selection is checked against the current keyed snapshot and exact bytes,
+then normalized into a bounded HMAC-sealed private source context.
+A dry run reports selected source and prompt byte counts without accessing
+credentials or launching a client. Explicit approval of the exact context
+seal, a fresh output path and provider transfer consent permit one bounded
+tool-disabled Codex/Claude transport session. The response must match the
+candidate contract and stay within the submitted line intervals. Subset
+discovery is always partial; the sealed context is not a review vote or
+coverage attestation. Candidate intake rechecks the current snapshot.
+Live compatibility, token savings and model quality remain unverified.
+
 ## Integrated offline assessment workspace
 
 [Assessment prepare and collect](assessment-workflow.md) joins explicit local

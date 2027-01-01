@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 
 from magi_sec.adapters.local_cli import LocalCLIAdapter
 from magi_sec.adapters.assessment_workspace import (
@@ -32,6 +33,13 @@ from magi_sec.adapters.osv_advisory import (
 from magi_sec.adapters.artifact_scope import parse_artifact_scope
 from magi_sec.adapters.source_review_import import MAX_DISCOVERY_BYTES, import_source_review
 from magi_sec.adapters.source_snapshot import create_source_snapshot, encode_snapshot, verify_source_snapshot
+from magi_sec.adapters.source_context import (
+    DEFAULT_SOURCE_BYTES, build_source_context, encode_context, load_source_context,
+    parse_range_args, parse_selection, stage_graph_sources,
+)
+from magi_sec.adapters.source_discovery import (
+    DISCOVERY_SCHEMA_JSON, discovery_prompt, normalize_discovery_response,
+)
 from magi_sec.adapters.semgrep_lab import run_semgrep_lab
 from magi_sec.adapters.nuclei_lab import run_nuclei_lab
 from magi_sec.adapters.trivy_lab import run_trivy_lab
@@ -226,6 +234,89 @@ def _source_snapshot_verify(args: argparse.Namespace) -> int:
         return 2
     print(json.dumps({**snapshot.summary(), "current_bytes_match": True}, indent=2))
     return 0
+
+
+def _source_graph_stage(args: argparse.Namespace) -> int:
+    try:
+        key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
+        scope = parse_artifact_scope(read_document(args.scope), "source")
+        summary = stage_graph_sources(read_document(args.snapshot), args.project_root, scope, key,
+                                      args.output_dir)
+    except (OSError, ReviewInputError, DetectorInputError):
+        print("magi-sec: graph staging refused; check scope, snapshot, current files and new directory",
+              file=sys.stderr)
+        return 2
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
+def _source_context(args: argparse.Namespace) -> int:
+    try:
+        key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
+        scope = parse_artifact_scope(read_document(args.scope), "source")
+        if os.path.lexists(args.output):
+            raise DetectorInputError("context output already exists")
+        ranges = parse_selection(read_document(args.selection)) if args.selection else parse_range_args(args.range)
+        context = build_source_context(read_document(args.snapshot), args.project_root, scope, key,
+                                       ranges, max_bytes=args.max_bytes)
+        write_new_document(args.output, encode_context(context))
+    except (OSError, ReviewInputError, DetectorInputError):
+        print("magi-sec: context creation refused; check snapshot, coordinates, budget and new output",
+              file=sys.stderr)
+        return 2
+    print(json.dumps(context.summary(), indent=2))
+    return 0
+
+
+def _source_discover_run(args: argparse.Namespace) -> int:
+    try:
+        key = parse_fingerprint_key(os.environ.get("MAGI_EVIDENCE_HMAC_KEY"))
+        context = load_source_context(read_document(args.context), key)
+        config = ParticipantConfig(Client(args.client), args.model)
+        prompt = discovery_prompt(context)
+        summary = {**context.summary(), "client": config.client.value, "model": config.model,
+                   "prompt_bytes": len(prompt), "planned_sessions": 1, "timeout_seconds": args.timeout,
+                   "dry_run": args.dry_run}
+        if args.dry_run:
+            if args.approved_context is not None or args.output is not None:
+                raise DetectorInputError("dry run does not accept approval or output")
+            print(json.dumps(summary, indent=2))
+            return 0
+        if args.approved_context != context.context_hmac_sha256 or args.output is None:
+            raise DetectorInputError("live discovery requires exact context seal approval and new output")
+        if os.path.lexists(args.output) or not args.output.parent.is_dir():
+            raise DetectorInputError("discovery output unavailable")
+        adapter = LocalCLIAdapter(config.client, executable=(
+            args.codex_bin if config.client is Client.CODEX else args.claude_bin
+        ), timeout=args.timeout, deadline=time.monotonic() + args.timeout, allow_provider_transfer=True)
+        result = adapter.run_structured(prompt, config, schema_json=DISCOVERY_SCHEMA_JSON)
+        summary["execution_state"] = result.state.value
+        if result.state is not AssessmentState.COMPLETED:
+            print(json.dumps({**summary, "candidate_file_written": False}, indent=2))
+            return 3
+        try:
+            if result.response is None:
+                raise DetectorInputError("missing discovery response")
+            normalized = normalize_discovery_response(result.response, context)
+            raw = json.dumps(normalized, ensure_ascii=True, separators=(",", ":")).encode("ascii") + b"\n"
+            if len(raw) > MAX_DISCOVERY_BYTES:
+                raise DetectorInputError("discovery document exceeds limit")
+        except DetectorInputError:
+            print(json.dumps({**summary, "execution_state": "INVALID",
+                              "candidate_file_written": False}, indent=2))
+            return 3
+        write_new_document(args.output, raw)
+        print(json.dumps({**summary, "discovery_state": normalized["state"],
+                          "candidate_count": len(normalized["candidates"]),
+                          "candidate_file_written": True}, indent=2))
+        return 0 if normalized["state"] == "COMPLETED" else 3
+    except (OSError, ReviewInputError, DetectorInputError, ValueError):
+        print("magi-sec: discovery refused or output unavailable; check context, approval and client options",
+              file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        print("magi-sec: discovery interrupted", file=sys.stderr)
+        return 130
 
 
 def _scan_import(args: argparse.Namespace) -> int:
@@ -641,6 +732,35 @@ def main(argv: list[str] | None = None) -> int:
     snapshot_verify.add_argument("--scope", type=Path, required=True)
     snapshot_verify.add_argument("--snapshot", type=Path, required=True)
     snapshot_verify.set_defaults(handler=_source_snapshot_verify)
+
+    graph = subparsers.add_parser("source-graph-stage", help="Copy only verified approved sources to a new private index input directory.")
+    context = subparsers.add_parser("source-context", help="Create a private sealed, bounded selection of verified source lines.")
+    for command in (graph, context):
+        command.add_argument("--project-root", required=True, type=Path)
+        command.add_argument("--scope", required=True, type=Path)
+        command.add_argument("--snapshot", required=True, type=Path)
+    graph.add_argument("--output-dir", required=True, type=Path)
+    graph.set_defaults(handler=_source_graph_stage)
+    selection = context.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--range", action="append", help="Exact path:start-end; repeat to select more.")
+    selection.add_argument("--selection", type=Path, help="Portable source selection JSON.")
+    context.add_argument("--max-bytes", type=int, default=DEFAULT_SOURCE_BYTES)
+    context.add_argument("--output", required=True, type=Path)
+    context.set_defaults(handler=_source_context)
+
+    discover = subparsers.add_parser("source-discover-run", help="Preview or explicitly approve one tool-disabled discovery session.")
+    discover.add_argument("--context", required=True, type=Path)
+    discover.add_argument("--client", required=True, choices=tuple(Client))
+    discover.add_argument("--model")
+    discover.add_argument("--codex-bin")
+    discover.add_argument("--claude-bin")
+    discover.add_argument("--timeout", type=_timeout, default=120)
+    mode = discover.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--dry-run", action="store_true")
+    mode.add_argument("--allow-provider-transfer", action="store_true")
+    discover.add_argument("--approved-context", help="Exact context seal shown by the dry run.")
+    discover.add_argument("--output", type=Path)
+    discover.set_defaults(handler=_source_discover_run)
 
     scan = subparsers.add_parser("scan-import", help="Normalize authorized detector results offline.")
     scan.add_argument("--tool", choices=TOOLS, required=True)

@@ -270,6 +270,7 @@ def _parse_snapshot(raw: bytes, scope: ArtifactScope, key: bytes) -> SourceSnaps
 def verify_source_snapshot(
     raw: bytes, root: Path, scope: ArtifactScope, key: bytes,
     *, reserve_bytes: Callable[[int], None] | None = None,
+    on_verified_file: Callable[[SnapshotFile, bytes], None] | None = None,
 ) -> SourceSnapshot:
     """Verify seal, scope and every captured file's current bytes before use."""
     snapshot = _parse_snapshot(raw, scope, key)
@@ -281,4 +282,6 @@ def verify_source_snapshot(
             current = _read_file(root_fd, item.path, item.size, expected_size=item.size)
             if _measure(scope, key, item.path, item.asset_id, current) != item:
                 raise DetectorInputError("source snapshot contents changed; create a new snapshot")
+            if on_verified_file is not None:
+                on_verified_file(item, current)
     return snapshot
