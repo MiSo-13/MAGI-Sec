@@ -110,8 +110,9 @@ def register_basic(subparsers: argparse._SubParsersAction) -> None:
     review.add_argument("--verifier", type=Path)
     review.add_argument("--auditor", type=Path)
     review.set_defaults(handler=_review)
-    install = subparsers.add_parser("install-skill", help="Install a shared MAGI skill from a trusted checkout.")
-    install.add_argument("--checkout", required=True, type=Path)
+    install = subparsers.add_parser("install-skill", help="Install a shared MAGI skill from the installed package or trusted checkout.")
+    install.add_argument("--checkout", type=Path,
+                         help="Use an explicit trusted MAGI checkout instead of the bundled skills.")
     install.add_argument("--project", required=True, type=Path)
     install.add_argument("--client", required=True, choices=("codex", "claude", "both"))
     install.add_argument("--skill", choices=(*SKILLS, ALL_SKILLS), default=SKILL_NAME,

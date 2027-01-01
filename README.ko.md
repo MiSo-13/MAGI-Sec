@@ -48,13 +48,22 @@ Windows PowerShell에서는 `.venv\\Scripts\\Activate.ps1`로 환경을 활성�
 
 ## Codex·Claude에서 바로 시작하기
 
-신뢰하는 MAGI-Sec 체크아웃에서 사용할 프로젝트에 코디네이터와
-독립 리뷰 스킬을 설치합니다. `--client`는 `codex`, `claude`,
+설치된 MAGI-Sec 패키지에 공통 스킬 4개가 포함되어 있습니다.
+현재 작업 디렉터리에 관계없이 승인된 프로젝트에 설치할 수 있습니다. `--client`는 `codex`, `claude`,
 `both` 중 선택할 수 있습니다.
 
 ```bash
-magi-sec install-skill --checkout . --project /path/to/project --client codex --skill all
+magi-sec install-skill --project /path/to/project --client codex --skill all
 ```
+
+이미 신뢰하는 MAGI-Sec 패키지를 설치했다면 스킬 복사를 위해 별도
+체크아웃이 필요하지 않습니다. 배포용 wheel은 신뢰하는 소스에서
+`python -m pip wheel --no-deps --wheel-dir dist .`로 빌드한 뒤 대상
+가상환경에 설치할 수 있습니다. `magi-sec --version`으로 설치된 버전을
+확인합니다. 원하는 신뢰된 체크아웃을 직접 사용할 때는
+`--checkout /path/to/trusted/MAGI-Sec`를 지정하세요. 기존 스킬을
+덮어쓰지 않으며 외부 도구나 AI 클라이언트를 설치하지 않습니다.
+아직 PyPI에 공개된 릴리스는 없습니다.
 
 AI에 **"magi-assess를 사용해서 Light 모드로 점검 계획을 준비해줘"**라고
 요청하거나, 이미 승인된 점검 결과와 로컬 평가 키가 있다면 CLI에서
@@ -75,7 +84,7 @@ magi-sec assessment-status --run-dir /private/round-01
 MAGI-Sec 저장소에서 다음 명령을 실행합니다.
 
 ```bash
-magi-sec install-skill --checkout . --project /path/to/project --client both
+magi-sec install-skill --project /path/to/project --client both
 magi-sec review --request examples/manual-review/request.json \
   --analyzer examples/manual-review/analyzer.json \
   --verifier examples/manual-review/verifier.json \

@@ -17,6 +17,7 @@ cd MAGI-Sec
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install .
+magi-sec --version
 magi-sec --help
 ```
 
@@ -25,9 +26,12 @@ magi-sec --help
 사용할 경우에만 프로젝트에 설치합니다 (경로는 실제 경로로 변경).
 
 ```bash
-magi-sec install-skill --checkout . --project /path/to/approved-project --client codex
+magi-sec install-skill --project /path/to/approved-project --client codex
 ```
 
+스킬 파일은 설치된 패키지에서 복사하므로 별도 체크아웃에서 명령을
+실행할 필요가 없습니다. 전체 스킬은 `--skill all`로 선택합니다.
+신뢰하는 특정 소스 버전을 사용할 때만 `--checkout`을 지정합니다.
 Claude Code만 사용하면 `--client claude`, 둘 다 설치하려면
 `--client both`를 지정합니다. 기존 스킬 파일은 덮어쓰지 않습니다.
 설치 자체는 실제 클라이언트의 스킬 로딩 및 실행 성공을 증명하지 않습니다.

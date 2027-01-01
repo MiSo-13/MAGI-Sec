@@ -4,7 +4,7 @@ This reference uses placeholders intentionally. Replace them only with
 operator-authorized values. Do not copy synthetic IDs, scope, timestamps or
 tool versions into a real assessment. All local artifacts should be kept in
 a private operator-controlled directory outside the assessed tree.
-The CLI has to be installed from a trusted checkout first. Do not install
+The CLI has to be installed from a trusted MAGI-Sec package or checkout first. Do not install
 anything without approval.
 
 ## 1. Start with existing detector inputs

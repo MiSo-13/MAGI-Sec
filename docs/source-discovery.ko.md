@@ -22,14 +22,15 @@
 
 ## 1. 스킬 설치
 
-신뢰하는 MAGI-Sec 체크아웃에서 Python 패키지를 설치한 후 실행합니다.
+신뢰하는 MAGI-Sec Python 패키지를 설치한 후 실행합니다. 내장 스킬을
+사용하는 경우 별도의 체크아웃은 필요하지 않습니다.
 아래 경로를 실제 승인된 프로젝트 경로로 바꾸세요.
 
 ```bash
-magi-sec install-skill --checkout . --project /path/to/approved-project \
+magi-sec install-skill --project /path/to/approved-project \
   --client codex --skill magi-discover
 
-magi-sec install-skill --checkout . --project /path/to/approved-project \
+magi-sec install-skill --project /path/to/approved-project \
   --client codex --skill magi-review
 ```
 
