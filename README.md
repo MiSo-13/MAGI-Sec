@@ -225,6 +225,12 @@ existing source budget remain available. No tool installation, native graph
 invocation or provider transfer occurs. See the
 [relationship-guided incremental review guide (Korean)](docs/source-relations.ko.md).
 
+For batched independent reviews, `source-review-plan --relations ...`
+builds separate candidate contexts, reserves every selected candidate's
+three-role base prompts before adding optional ranges, and seals relation
+omission warnings in the plan and report. See
+[batched source review](docs/source-review-plan.ko.md).
+
 ## Compare assessment rounds
 
 Save each JSON result from `assessment-collect` or authorized `assessment-run`.

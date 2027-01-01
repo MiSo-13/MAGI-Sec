@@ -34,10 +34,17 @@ class SourceReviewBinding:
         }
         return build_prompt(self.request, role, run_id, source_context=source)
 
+    def prompt_sizes(self) -> dict[str, int]:
+        # UUID length is identical to every dispatched session.
+        return {role.value: len(self.prompt(role, f"{role.value}-{'0' * 32}"))
+                for role in ParticipantRole}
+
+    @property
+    def planned_prompt_bytes(self) -> int:
+        return sum(self.prompt_sizes().values())
+
     def summary(self) -> dict:
-        # UUID length is identical to every dispatched session; no source in output.
-        sizes = {role.value: len(self.prompt(role, f"{role.value}-{'0' * 32}"))
-                 for role in ParticipantRole}
+        sizes = self.prompt_sizes()
         return {
             "candidate_id": self.request.candidate.candidate_id,
             **self.context.summary(),

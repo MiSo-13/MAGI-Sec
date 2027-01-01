@@ -33,6 +33,7 @@ from magi_sec.adapters.source_context import (
 from magi_sec.adapters.git_diff_context import (
     DEFAULT_DIFF_SURROUNDING_LINES, build_git_diff_context, read_git_diff,
 )
+from magi_sec.adapters.review_profile_config import CustomReviewProfile
 from magi_sec.adapters.source_relations import (
     DEFAULT_RELATED_RANGES, DEFAULT_RELATION_DEPTH, DEEP_RELATED_RANGES, DEEP_RELATION_DEPTH,
 )
@@ -122,6 +123,23 @@ def _source_graph_stage(args: argparse.Namespace) -> int:
     return 0
 
 
+def _relation_options(args: argparse.Namespace, custom: CustomReviewProfile | None) -> tuple[bytes | None, int, int]:
+    if args.relations is None and (args.relation_depth is not None or args.max_related_ranges is not None):
+        raise DetectorInputError("source relation budget options require --relations")
+    deep = mode_name(args, custom) == "deep"
+    depth = args.relation_depth if args.relation_depth is not None else (
+        DEEP_RELATION_DEPTH if deep else DEFAULT_RELATION_DEPTH)
+    limit = args.max_related_ranges if args.max_related_ranges is not None else (
+        DEEP_RELATED_RANGES if deep else DEFAULT_RELATED_RANGES)
+    return read_document(args.relations) if args.relations is not None else None, depth, limit
+
+
+def _add_relation_options(command: argparse.ArgumentParser) -> None:
+    command.add_argument("--relations", type=Path, help="Optional snapshot-bound relation hints.")
+    command.add_argument("--relation-depth", type=int, help="Relation graph hop limit (1-3; requires --relations).")
+    command.add_argument("--max-related-ranges", type=int, help="Maximum additional ranges per context (1-32; requires --relations).")
+
+
 def _source_context(args: argparse.Namespace) -> int:
     try:
         key = evidence_key()
@@ -131,21 +149,15 @@ def _source_context(args: argparse.Namespace) -> int:
         if os.path.lexists(args.output):
             raise DetectorInputError("context output already exists")
         max_bytes = mode_default(args, "max_bytes", "source_bytes", DEFAULT_SOURCE_BYTES, custom)
-        relations_requested = args.relations is not None
-        if ((relations_requested and args.git_diff is None)
-                or (not relations_requested and (args.relation_depth is not None or args.max_related_ranges is not None))):
-            raise DetectorInputError("source relation options require --git-diff and --relations")
+        if args.relations is not None and args.git_diff is None:
+            raise DetectorInputError("source context relation hints require --git-diff")
+        raw_relations, depth, related_limit = _relation_options(args, custom)
         if args.git_diff is not None:
-            deep = mode_name(args, custom) == "deep"
-            depth = args.relation_depth if args.relation_depth is not None else (
-                DEEP_RELATION_DEPTH if deep else DEFAULT_RELATION_DEPTH)
-            related_limit = args.max_related_ranges if args.max_related_ranges is not None else (
-                DEEP_RELATED_RANGES if deep else DEFAULT_RELATED_RANGES)
             context, summary = build_git_diff_context(
                 read_git_diff(args.git_diff), read_document(args.snapshot), args.project_root, scope, key,
                 surrounding_lines=mode_default(args, "surrounding_lines", "diff_lines", DEFAULT_DIFF_SURROUNDING_LINES, custom),
                 max_bytes=max_bytes,
-                raw_relations=read_document(args.relations) if relations_requested else None,
+                raw_relations=raw_relations,
                 relation_depth=depth, max_related_ranges=related_limit,
             )
             if context is not None:
@@ -247,19 +259,21 @@ def _prepare_source_review_plan(args: argparse.Namespace) -> int:
         surrounding_lines = mode_default(args, "surrounding_lines", "review_lines", DEFAULT_SURROUNDING_LINES, custom)
         max_bytes = mode_default(args, "max_bytes", "source_bytes", DEFAULT_SOURCE_BYTES, custom)
         max_prompt_bytes = mode_default(args, "max_prompt_bytes", "prompt_bytes", DEFAULT_MAX_PROMPT_BYTES, custom)
+        raw_relations, depth, related_limit = _relation_options(args, custom)
         source_plan = prepare_source_review_plan(
             prepared, args.source_id, key, raw_snapshot=read_document(args.snapshot),
             root=args.project_root, scope=parse_artifact_scope(read_document(args.scope), "source"),
             raw_proposals=read_document(args.proposals),
             candidate_ids=args.candidate, all_candidates=args.all_candidates,
             surrounding_lines=surrounding_lines, max_bytes=max_bytes, max_prompt_bytes=max_prompt_bytes,
+            raw_relations=raw_relations, relation_depth=depth, max_related_ranges=related_limit,
         )
         write_new_document(args.output, encode_source_review_plan(source_plan))
         summary = source_plan.summary()
         if metadata:
             summary.update(metadata, surrounding_lines=surrounding_lines, max_source_bytes=max_bytes)
         print(json.dumps(summary, ensure_ascii=True, indent=2))
-        return 0
+        return 3 if source_plan.relation_warnings else 0
     except DetectorInputError as exc:
         print(f"magi-sec: {exc}", file=sys.stderr)
         return 2
@@ -303,9 +317,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     selection.add_argument("--ast-grep-json", type=Path, help="Bounded read-only ast-grep JSON matches; coordinates only.")
     selection.add_argument("--git-diff", type=Path, help="Bounded operator-generated Git zero-context patch.")
     context.add_argument("--surrounding-lines", type=int, help="Git diff context lines per side (default 3, maximum 50).")
-    context.add_argument("--relations", type=Path, help="Optional snapshot-bound relation hints with --git-diff only.")
-    context.add_argument("--relation-depth", type=int, help="Relation graph hop limit (1-3; requires --relations).")
-    context.add_argument("--max-related-ranges", type=int, help="Maximum additional relation ranges (1-32; requires --relations).")
+    _add_relation_options(context)
     context.add_argument("--max-bytes", type=int)
     add_review_mode(context)
     context.add_argument("--output", required=True, type=Path)
@@ -324,6 +336,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     source_plan.add_argument("--surrounding-lines", type=int)
     source_plan.add_argument("--max-bytes", type=int, help="Raw source byte budget per candidate.")
     source_plan.add_argument("--max-prompt-bytes", type=int, help="Total planned application prompt bytes across all roles.")
+    _add_relation_options(source_plan)
     add_review_mode(source_plan)
     source_plan.add_argument("--output", type=Path, required=True)
     source_plan.set_defaults(handler=_prepare_source_review_plan)

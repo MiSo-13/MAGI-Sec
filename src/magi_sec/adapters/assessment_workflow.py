@@ -10,6 +10,7 @@ from magi_sec.domain.models import AssessmentState, ParticipantRole
 
 from .assessment_compare import load_snapshot, match_prepared_snapshot, participant_metadata
 from .assessment_workspace import PreparedAssessment, collect_assessment, load_prepared_assessment
+from .source_review_plan import RELATION_PLAN_SCHEMA
 
 START_SCHEMA = "magi-assessment-start/1"
 STATUS_SCHEMA = "magi-assessment-status/1"
@@ -69,6 +70,29 @@ def inspect_assessment(run_dir: Path, key: bytes, *, report_path: Path | None = 
         raise DetectorInputError("invalid hosted assessment stop reason")
     stop_reason = execution["stop_reason"] if execution is not None else None
     interrupted = stop_reason not in (None, "NONE")
+    relation_warnings = False
+    relation_warning_candidates = []
+    source_plan = execution.get("source_review_plan") if execution is not None else None
+    if isinstance(source_plan, dict) and source_plan.get("schema_version") == RELATION_PLAN_SCHEMA:
+        relation_warnings = source_plan.get("relation_warnings")
+        relation_meta = source_plan.get("relations")
+        rows = relation_meta.get("candidates") if isinstance(relation_meta, dict) else None
+        selected = source_plan.get("candidate_ids")
+        available = {finding["candidate_id"] for finding in report["findings"]}
+        if (type(relation_warnings) is not bool or not isinstance(rows, list)
+                or not isinstance(selected, list) or not 1 <= len(rows) == len(selected) <= len(available)
+                or any(not isinstance(row, dict) or not isinstance(row.get("candidate_id"), str)
+                       or row["candidate_id"] not in available or type(row.get("relation_warnings")) is not bool
+                       for row in rows)
+                or [row["candidate_id"] for row in rows] != selected
+                or len({row["candidate_id"] for row in rows}) != len(rows)):
+            raise DetectorInputError("invalid relation plan warning metadata")
+        relation_warning_candidates = [row["candidate_id"] for row in rows if row["relation_warnings"]]
+        if (relation_warnings != bool(relation_warning_candidates)
+                or type(relation_meta.get("has_warnings")) is not bool
+                or relation_warnings != relation_meta.get("has_warnings")
+                or (relation_warnings and not report["has_warnings"])):
+            raise DetectorInputError("inconsistent relation plan warnings")
     counts: Counter = Counter()
     pending = []
     for finding in report["findings"]:
@@ -83,6 +107,8 @@ def inspect_assessment(run_dir: Path, key: bytes, *, report_path: Path | None = 
         next_action = "REVIEW_INPUT_WARNINGS"
     elif interrupted or pending:
         next_action = "REVIEW_PENDING_ROLES" if origin == "MANUAL_WORKSPACE" else "INSPECT_INCOMPLETE_REPORT"
+    elif relation_warnings:
+        next_action = "INSPECT_RELATION_WARNINGS"
     elif not report["findings"]:
         next_action = "INSPECT_OBSERVATION_COVERAGE"
     else:
@@ -100,6 +126,9 @@ def inspect_assessment(run_dir: Path, key: bytes, *, report_path: Path | None = 
         "participant_states": {state.value: counts[state.value] for state in AssessmentState},
         "finding_statuses": dict(sorted(Counter(f["status"] for f in report["findings"]).items())),
         "pending_candidates": pending, "hosted_stop_reason": stop_reason,
+        **({"relation_plan_warnings": relation_warnings,
+            "relation_warning_candidates": relation_warning_candidates} if isinstance(source_plan, dict) and
+           source_plan.get("schema_version") == RELATION_PLAN_SCHEMA else {}),
         "has_warnings": bool(report["has_warnings"] or source_warnings or pending or interrupted),
         "provider_sessions_started": 0, "next_action": next_action,
     }

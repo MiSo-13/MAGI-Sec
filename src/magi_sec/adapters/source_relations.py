@@ -7,6 +7,7 @@ used as evidence. Endpoints are exact, snapshot-bound source coordinates.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from magi_sec.application.detector_identity import DetectorInputError
@@ -101,6 +102,7 @@ def expand_relation_context(
     snapshot: SourceSnapshot, captured: dict[str, bytes], key: bytes,
     base: SourceContext | None, hints: RelationHints, *, depth: int,
     max_related_ranges: int, max_bytes: int,
+    accept_context: Callable[[SourceContext], bool] | None = None,
 ) -> tuple[SourceContext | None, dict]:
     """Preserve the diff context; admit nearby hint ranges in stable breadth-first order.
 
@@ -121,6 +123,9 @@ def expand_relation_context(
     counts = Counter(edges=len(hints.edges), nodes=len(adjacency), seed_nodes=len(seeds),
                      related_ranges_added=0, already_covered_nodes=0,
                      skipped_range_limit_nodes=0, skipped_context_budget_nodes=0)
+
+    if accept_context is not None:
+        counts["skipped_batch_prompt_budget_nodes"] = 0
 
     def neighbours(nodes: set[LineRange]) -> set[LineRange]:
         return {target for node in nodes for target in adjacency[node]} - visited
@@ -147,6 +152,9 @@ def expand_relation_context(
                 except ContextBudgetError:
                     counts["skipped_context_budget_nodes"] += 1
                     continue
+                if accept_context is not None and not accept_context(expanded):
+                    counts["skipped_batch_prompt_budget_nodes"] += 1
+                    continue
                 context = expanded
                 selected = _ranges(expanded)
                 counts["related_ranges_added"] += 1
@@ -157,7 +165,7 @@ def expand_relation_context(
     counts["depth_boundary_nodes"] = len(neighbours(frontier))
     counts["unreached_nodes"] = len(adjacency) - len(visited)
     warnings = (not seeds or bool(counts["skipped_range_limit_nodes"] or counts["skipped_context_budget_nodes"]
-                                 or counts["depth_boundary_nodes"]))
+                                 or counts["depth_boundary_nodes"] or counts["skipped_batch_prompt_budget_nodes"]))
     by_kind = Counter(edge.kind for edge in hints.edges)
     base_bytes = base.selected_bytes if base is not None else 0
     selected_bytes = context.selected_bytes if context is not None else 0

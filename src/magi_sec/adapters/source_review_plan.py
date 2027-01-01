@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import hashlib
 import hmac
 from pathlib import Path
@@ -18,14 +18,20 @@ from .artifact_codec import HEX_DIGEST, canonical_json, keyed_digest
 from .document_io import open_regular_document
 from .scanner_import import _decode_json
 from .source_context import (
-    DEFAULT_SOURCE_BYTES, MAX_FILE_BYTES, MAX_SOURCE_BYTES, LineRange,
+    DEFAULT_SOURCE_BYTES, MAX_FILE_BYTES, MAX_SOURCE_BYTES, LineRange, SourceContext,
     _context_from_verified_files, encode_context,
 )
 from .source_review_context import SourceReviewBinding, bind_candidate_source
 from .source_review_import import import_source_review
-from .source_snapshot import verify_source_snapshot
+from .source_snapshot import _parse_snapshot, verify_source_snapshot
+from .source_relations import (
+    DEFAULT_RELATED_RANGES, DEFAULT_RELATION_DEPTH, expand_relation_context,
+    parse_relation_hints, validate_relation_limits,
+)
+from .source_review_plan_relations import relation_metadata, validate_relation_metadata
 
 PLAN_SCHEMA = "magi-source-review-plan/1"
+RELATION_PLAN_SCHEMA = "magi-source-review-plan/2"
 MAX_PLAN_CANDIDATES = 32
 MAX_PLAN_BYTES = 2 * 1024 * 1024
 DEFAULT_MAX_PROMPT_BYTES = 512 * 1024
@@ -41,6 +47,15 @@ class SourceReviewPlan:
     max_prompt_bytes: int
     bindings: tuple[SourceReviewBinding, ...]
     plan_hmac_sha256: str
+    relations: dict | None = None
+
+    @property
+    def schema_version(self) -> str:
+        return RELATION_PLAN_SCHEMA if self.relations is not None else PLAN_SCHEMA
+
+    @property
+    def relation_warnings(self) -> bool:
+        return self.relations is not None and self.relations["has_warnings"]
 
     @property
     def candidate_ids(self) -> tuple[str, ...]:
@@ -48,19 +63,20 @@ class SourceReviewPlan:
 
     def body(self) -> dict:
         return {
-            "schema_version": PLAN_SCHEMA,
+            "schema_version": self.schema_version,
             "manifest_hmac_sha256": self.manifest_hmac_sha256,
             "source_id": self.source_id,
             "max_prompt_bytes": self.max_prompt_bytes,
             "entries": [{"candidate_id": item.request.candidate.candidate_id,
                          "target": asdict(item.target), "context": item.context.document()}
                         for item in self.bindings],
+            **({"relations": self.relations} if self.relations is not None else {}),
         }
 
     def summary(self) -> dict:
         summaries = [item.summary() for item in self.bindings]
         return {
-            "schema_version": PLAN_SCHEMA,
+            "schema_version": self.schema_version,
             "manifest_hmac_sha256": self.manifest_hmac_sha256,
             "source_id": self.source_id,
             "plan_hmac_sha256": self.plan_hmac_sha256,
@@ -72,11 +88,14 @@ class SourceReviewPlan:
             "max_prompt_bytes": self.max_prompt_bytes,
             "coverage": "NOT_ATTESTED",
             "candidates": summaries,
+            **({"relations": self.relations, "relation_warnings": self.relation_warnings}
+               if self.relations is not None else {}),
         }
 
 
 def _seal(body: dict, key: bytes) -> str:
-    return keyed_digest(key, b"source-review-plan/1", canonical_json(body))
+    domain = b"source-review-plan/2" if body["schema_version"] == RELATION_PLAN_SCHEMA else b"source-review-plan/1"
+    return keyed_digest(key, domain, canonical_json(body))
 
 
 def encode_source_review_plan(plan: SourceReviewPlan) -> bytes:
@@ -114,8 +133,10 @@ def _selection(available: tuple[str, ...], candidate_ids: Sequence[str] | None,
 
 def _check_budget(plan: SourceReviewPlan) -> None:
     if (type(plan.max_prompt_bytes) is not int or not 1 <= plan.max_prompt_bytes <= MAX_PROMPT_BYTES
-            or plan.summary()["planned_prompt_bytes"] > plan.max_prompt_bytes):
+            or sum(binding.planned_prompt_bytes for binding in plan.bindings) > plan.max_prompt_bytes):
         raise DetectorInputError("source review plan prompt byte budget exceeded or invalid")
+    if plan.relations is not None:
+        validate_relation_metadata(plan.relations, plan.bindings, plan.max_prompt_bytes)
     if len(encode_source_review_plan(plan)) > MAX_PLAN_BYTES:
         raise DetectorInputError("source review plan document exceeds size limit")
 
@@ -126,6 +147,8 @@ def prepare_source_review_plan(
     candidate_ids: Sequence[str] | None, all_candidates: bool,
     surrounding_lines: int = DEFAULT_SURROUNDING_LINES, max_bytes: int = DEFAULT_SOURCE_BYTES,
     max_prompt_bytes: int = DEFAULT_MAX_PROMPT_BYTES,
+    raw_relations: bytes | None = None, relation_depth: int = DEFAULT_RELATION_DEPTH,
+    max_related_ranges: int = DEFAULT_RELATED_RANGES,
 ) -> SourceReviewPlan:
     """Reproduce the sealed proposal inventory; verify source bytes once, then slice."""
     selected = _selection(_available(prepared, source_id), candidate_ids, all_candidates)
@@ -134,11 +157,16 @@ def prepare_source_review_plan(
             or type(max_prompt_bytes) is not int or not 1 <= max_prompt_bytes <= MAX_PROMPT_BYTES):
         raise DetectorInputError("invalid source review plan budget")
     anchor = prepared.source_contexts[source_id]
-    captured: dict[str, bytes] = {}
-    snapshot = verify_source_snapshot(raw_snapshot, root, scope, key,
-        on_verified_file=lambda file, raw: captured.__setitem__(file.path, raw))
+    snapshot = _parse_snapshot(raw_snapshot, scope, key)
     if snapshot.snapshot_hmac_sha256 != anchor["source_snapshot_hmac_sha256"]:
         raise DetectorInputError("source review plan snapshot does not match assessment")
+    hints = None
+    if raw_relations is not None:
+        validate_relation_limits(relation_depth, max_related_ranges)
+        hints = parse_relation_hints(raw_relations, snapshot, key)
+    captured: dict[str, bytes] = {}
+    verify_source_snapshot(raw_snapshot, root, scope, key,
+        on_verified_file=lambda file, raw: captured.__setitem__(file.path, raw))
     report = import_source_review(raw_proposals, scope, key, snapshot=snapshot,
         engine_version=anchor["engine_version"], rules_version=anchor["rules_version"],
         observed_at=anchor["observed_at"])
@@ -157,12 +185,40 @@ def prepare_source_review_plan(
         target = LineRange(relative_path(row["path"]), row["start_line"], row["end_line"])
         window = LineRange(target.path, max(1, target.start_line - surrounding_lines),
                            min(files[target.path].line_count, target.end_line + surrounding_lines))
-        context = _context_from_verified_files(snapshot, captured, key, (window,), max_bytes=max_bytes)
+        context = _context_from_verified_files(snapshot, captured, key, (window,), max_bytes=max_bytes,
+                                               allow_complete_selection=hints is None)
         bindings.append(bind_candidate_source(prepared, ident, key, encode_context(context), target))
+    relations = None
+    if hints is not None:
+        # Reserve the exact mandatory three-role prompt size of every selected
+        # candidate first. Optional relation ranges can consume only the
+        # remaining aggregate budget, in deterministic sealed candidate order.
+        base_sizes = [binding.planned_prompt_bytes for binding in bindings]
+        remaining = max_prompt_bytes - sum(base_sizes)
+        if remaining < 0:
+            raise DetectorInputError("source review plan base prompt byte budget exceeded")
+        expanded = []
+        for base, base_size in zip(bindings, base_sizes, strict=True):
+            allowance = base_size + remaining
+
+            def within_budget(context: SourceContext) -> bool:
+                return replace(base, context=context).planned_prompt_bytes <= allowance
+
+            context, summary = expand_relation_context(
+                snapshot, captured, key, base.context, hints, depth=relation_depth,
+                max_related_ranges=max_related_ranges, max_bytes=max_bytes, accept_context=within_budget,
+            )
+            if context is None:
+                raise DetectorInputError("source review plan lost required candidate context")
+            final = bind_candidate_source(prepared, base.request.candidate.candidate_id, key,
+                                          encode_context(context), base.target)
+            remaining -= final.planned_prompt_bytes - base_size
+            expanded.append((base, final, summary))
+        bindings = [final for _, final, _ in expanded]
+        relations = relation_metadata(expanded)
     plan = SourceReviewPlan(prepared.manifest["manifest_hmac_sha256"], source_id,
-                            max_prompt_bytes, tuple(bindings), "")
-    plan = SourceReviewPlan(plan.manifest_hmac_sha256, plan.source_id, plan.max_prompt_bytes,
-                            plan.bindings, _seal(plan.body(), key))
+                            max_prompt_bytes, tuple(bindings), "", relations)
+    plan = replace(plan, plan_hmac_sha256=_seal(plan.body(), key))
     _check_budget(plan)
     return plan
 
@@ -171,11 +227,15 @@ def load_source_review_plan(raw: bytes, prepared: PreparedAssessment, key: bytes
     if len(raw) > MAX_PLAN_BYTES:
         raise DetectorInputError("source review plan document exceeds size limit")
     data = _decode_json(raw)
-    if (not isinstance(data, dict) or set(data) != {"schema_version", "manifest_hmac_sha256",
-            "source_id", "max_prompt_bytes", "entries", "plan_hmac_sha256"}
-            or data["schema_version"] != PLAN_SCHEMA
+    fields = {"schema_version", "manifest_hmac_sha256", "source_id", "max_prompt_bytes",
+              "entries", "plan_hmac_sha256"}
+    if (not isinstance(data, dict)
+            or data.get("schema_version") not in (PLAN_SCHEMA, RELATION_PLAN_SCHEMA)
+            or set(data) != (fields | {"relations"} if data["schema_version"] == RELATION_PLAN_SCHEMA else fields)
             or data["manifest_hmac_sha256"] != prepared.manifest["manifest_hmac_sha256"]
-            or not isinstance(data["entries"], list) or not 1 <= len(data["entries"]) <= MAX_PLAN_CANDIDATES):
+            or not isinstance(data["entries"], list) or not 1 <= len(data["entries"]) <= MAX_PLAN_CANDIDATES
+            or type(data["max_prompt_bytes"]) is not int or not 1 <= data["max_prompt_bytes"] <= MAX_PROMPT_BYTES
+            or (data["schema_version"] == RELATION_PLAN_SCHEMA and not isinstance(data["relations"], dict))):
         raise DetectorInputError("invalid source review plan or assessment binding")
     seal = data.pop("plan_hmac_sha256")
     if not isinstance(seal, str) or not HEX_DIGEST.fullmatch(seal) or not hmac.compare_digest(seal, _seal(data, key)):
@@ -203,6 +263,6 @@ def load_source_review_plan(raw: bytes, prepared: PreparedAssessment, key: bytes
     if _selection(available, ids, False) != ids:
         raise DetectorInputError("source review plan candidate order or inventory mismatch")
     plan = SourceReviewPlan(data["manifest_hmac_sha256"], source_id,
-                            data["max_prompt_bytes"], tuple(bindings), seal)
+                            data["max_prompt_bytes"], tuple(bindings), seal, data.get("relations"))
     _check_budget(plan)
     return plan

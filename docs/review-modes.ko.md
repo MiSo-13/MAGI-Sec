@@ -126,8 +126,10 @@ Deep도 증거 유효성·대상 커밋 일치·무취약성을 보장하지 않
 기업 역시 좁은 변경 검토에 Light를 활용할 수 있고, 개인 역시 필요할 때
 Deep을 선택할 수 있습니다.
 
-선택적으로 `source-context --git-diff ... --relations ...`에 모드를
-지정하면 관계 깊이와 범위 수 기본값도 적용됩니다.
+선택적으로 `source-context --git-diff ... --relations ...` 또는
+`source-review-plan --relations ...`에 모드를 지정하면 관계 깊이와
+범위 수 기본값도 적용됩니다. 배치 리뷰 계획은 후보당 기본 문맥을
+전부 예약하고 남은 전체 프롬프트 예산에 맞춰 관련 범위를 추가합니다.
 `--relation-depth`, `--max-related-ranges`로 직접 조정할 수 있고,
 기존 바이트 예산 및 선택 승인 절차는 유지합니다.
-[관계 기반 증분 탐색](source-relations.ko.md)
+[관계 기반 증분 탐색](source-relations.ko.md) · [후보별 일괄 리뷰](source-review-plan.ko.md)

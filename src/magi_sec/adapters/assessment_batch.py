@@ -126,6 +126,8 @@ def run_batch(
         allow_provider_transfer=allow_provider_transfer, adapter_factory=factory,
     )
     report = build_assessment_report(prepared, key, batch.review)
+    if source_plan is not None and source_plan.relation_warnings:
+        report["has_warnings"] = True
     if bindings:
         for finding in report["findings"]:
             binding = bindings.get(finding["candidate_id"])
