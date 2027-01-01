@@ -180,6 +180,25 @@ prepared assessment and a sealed source review plan. GitHub annotation
 and ingestion behavior remain unverified.
 See the [SARIF export guide (Korean)](docs/assessment-sarif.ko.md).
 
+## Apply a project security policy
+
+After collecting a sealed assessment, use the original prepared bundle and
+an independently managed policy file to decide whether a review/deployment
+gate's declared conditions are satisfied.
+
+```bash
+magi-sec assessment-policy --report runs/assessment-report.json \
+  --run-dir runs/assessment --policy examples/project-policy.json \
+  --output runs/policy-result.json
+```
+
+Require specific detector sources, scope and optional version/freshness pins,
+set unresolved-candidate limits and tool-native severity rules, and record
+exact, expiring candidate exceptions. Missing or incomplete evidence/reviews
+block the gate even with exceptions. Exit 0 means **policy met**, not secure;
+3 means blocked and 2 means invalid input. No execution, uploads or new CI jobs.
+See the [project policy guide (Korean)](docs/project-policy.ko.md).
+
 ## Import existing security scanner results
 
 The shared `magi-sec scan-import` command imports Nuclei (DAST), Semgrep

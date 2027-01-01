@@ -264,4 +264,13 @@ the original prepared inventory and exact candidate identities, without
 reopening a source checkout or forwarding slices. No upload authority is
 granted; external consumer behavior remains a separate integration gate.
 
+The [project policy gate](project-policy.ko.md) is a separate pure policy
+evaluation over validated aggregate and normalized detector metadata. The
+local adapter verifies the report, original prepared inventory and detector
+artifact digests, binds the trusted policy and report into a new sealed
+decision, and does not confer execution authority. Required-source failures,
+warnings, interrupted evaluation and incomplete reviews fail closed; exact
+candidate exceptions affect only organizational candidate/declared-severity
+limits. Policy success never upgrades consensus, coverage or provenance.
+
 Maintain the versioned JSON finding/report schema and Markdown reports. Measure detection and false-positive rates, abstention/coverage, evidence correctness and agreement; evaluate against a labeled synthetic corpus including secure cases. Run deterministic consensus tests separately from nondeterministic model evaluations.

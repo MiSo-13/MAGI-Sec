@@ -1,0 +1,23 @@
+{
+  "schema_version": "magi-project-policy/1",
+  "policy_id": "synthetic-project-gate",
+  "assessment_id": "synthetic-multi-detector",
+  "required_sources": [
+    {"source_id": "http", "tool": "nuclei", "scope_id": "synthetic-development"},
+    {"source_id": "source", "tool": "semgrep", "scope_id": "synthetic-code"},
+    {"source_id": "dependencies", "tool": "trivy", "scope_id": "synthetic-dependencies"},
+    {"source_id": "secrets", "tool": "gitleaks", "scope_id": "synthetic-secret-review"},
+    {"source_id": "trivy-iac", "tool": "trivy-config", "scope_id": "synthetic-iac-review"},
+    {"source_id": "checkov-iac", "tool": "checkov", "scope_id": "synthetic-iac-review"}
+  ],
+  "max_status_counts": {"POTENTIAL": 0, "INCONCLUSIVE": 0, "UNVERIFIED": 0},
+  "blocked_severities": {
+    "nuclei": ["critical", "high"],
+    "semgrep": ["error", "high", "critical"],
+    "trivy": ["critical", "high"],
+    "gitleaks": ["unknown"],
+    "trivy-config": ["critical", "high"],
+    "checkov": ["critical", "high"]
+  },
+  "exceptions": []
+}

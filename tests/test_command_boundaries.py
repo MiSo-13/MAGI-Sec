@@ -33,7 +33,7 @@ class CommandBoundaryTests(unittest.TestCase):
             "nuclei-import", "source-snapshot", "source-snapshot-verify", "source-graph-stage",
             "source-context", "source-review-plan", "source-discover-run", "scan-import",
             "scanner-lab", "advisory-check", "assessment-prepare", "assessment-collect",
-            "assessment-compare", "assessment-sarif", "benchmark-prepare", "benchmark-evaluate",
+            "assessment-compare", "assessment-sarif", "assessment-policy", "benchmark-prepare", "benchmark-evaluate",
         )
         parser = build_parser()
         action = next(a for a in parser._actions if a.dest == "command")

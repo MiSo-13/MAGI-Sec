@@ -18,6 +18,7 @@ from magi_sec.adapters.assessment_workspace import (
 from magi_sec.adapters.detector_import import TOOLS
 from magi_sec.adapters.assessment_compare import compare_assessments, render_comparison_markdown
 from magi_sec.adapters.assessment_sarif import export_assessment_sarif
+from magi_sec.adapters.assessment_policy import check_assessment_policy
 from magi_sec.adapters.assessment_batch import DEFAULT_MAX_SESSIONS, plan_batch, preview_batch, run_batch
 from magi_sec.adapters.document_io import read_document
 from magi_sec.adapters.source_context import parse_range_args
@@ -128,6 +129,20 @@ def _assessment_sarif(args: argparse.Namespace) -> int:
     sys.stdout.write(json.dumps(summary, ensure_ascii=True, indent=2) + "\n")
     return 3 if summary["has_warnings"] else 0
 
+
+
+def _assessment_policy(args: argparse.Namespace) -> int:
+    try:
+        summary = check_assessment_policy(args.report, args.run_dir, args.policy, args.output, evidence_key())
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError, ValueError, TypeError, KeyError, OverflowError):
+        print("magi-sec: invalid project policy input or unavailable output; no existing output overwritten",
+              file=sys.stderr)
+        return 2
+    sys.stdout.write(json.dumps(summary, ensure_ascii=True, indent=2) + "\n")
+    return 3 if summary["decision"] == "POLICY_BLOCKED" else 0
 
 def _assessment_run(args: argparse.Namespace) -> int:
     if not args.dry_run and not args.allow_provider_transfer:
@@ -243,3 +258,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     sarif.add_argument("--run-dir", type=Path, help="Original prepared assessment (with source locations only).")
     sarif.add_argument("--source-review-plan", type=Path, help="Private sealed location plan (with source locations only).")
     sarif.set_defaults(handler=_assessment_sarif)
+
+    policy = subparsers.add_parser("assessment-policy", help="Evaluate project rules against a sealed assessment; never deploy.")
+    policy.add_argument("--report", type=Path, required=True, help="Existing sealed assessment JSON report.")
+    policy.add_argument("--run-dir", type=Path, required=True, help="Original prepared assessment directory.")
+    policy.add_argument("--policy", type=Path, required=True, help="Trusted operator-managed project policy JSON.")
+    policy.add_argument("--output", type=Path, required=True, help="New private, sealed policy decision JSON.")
+    policy.set_defaults(handler=_assessment_policy)
