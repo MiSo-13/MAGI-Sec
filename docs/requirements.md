@@ -33,6 +33,10 @@ Official references: [Nuclei templates](https://docs.projectdiscovery.io/templat
 
 Design for daily developer/security-team workflows, not a toy demo. Favor fewer working, documented capabilities over broad placeholder modules or false claims of compatibility.
 
+- Serve individual developers as well as enterprise teams: allow selectable
+  review effort, a small authorized initial workload, explicit budget overrides
+  and optional organizational policies. Do not weaken the three-role consensus,
+  scope or approval requirements for faster reviews; report skipped candidates.
 - Deliver a repeatable path from a clean installation through configuration, bounded assessment, independent judgments, consensus, report and retest. Provide local examples with no paid service required for deterministic tests. Require actual adapters and verified end-to-end examples before claiming support.
 - Provide a stable CLI and configuration/report schema, validation, descriptive errors, documented exit codes, versioning, local Markdown and JSON reports, optional CI integration and later SARIF.
 - Support stack-agnostic review initially, with documented, evaluated examples for realistic Java/Spring and Python/Django API authentication/authorization and file-handling patterns. Use only synthetic datasets and authorized development environments.

@@ -158,6 +158,23 @@ class SourceContextTests(unittest.TestCase):
                         summary["context_hmac_sha256"], "--output", str(output_path)])[0], 2)
             adapter.assert_not_called()
 
+    def test_discovery_effort_timeout_and_consent_unchanged(self):
+        path, summary = self.cli_context()
+        args = ["source-discover-run", "--context", str(path), "--client", "codex"]
+        with patch("magi_sec.commands.source.LocalCLIAdapter") as adapter:
+            for mode, timeout in (("light", 60), ("deep", 180)):
+                code, out, err = self.invoke([*args, "--mode", mode, "--dry-run"])
+                self.assertEqual(code, 0, err)
+                self.assertEqual(json.loads(out)["timeout_seconds"], timeout)
+                self.assertEqual(json.loads(out)["review_profile"], mode)
+                self.assertEqual(json.loads(out)["context_hmac_sha256"], summary["context_hmac_sha256"])
+            code, out, err = self.invoke([*args, "--mode", "light", "--timeout", "10", "--dry-run"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(json.loads(out)["timeout_seconds"], 10)
+            self.assertEqual(self.invoke([*args, "--mode", "deep", "--allow-provider-transfer",
+                          "--approved-context", "bad", "--output", str(self.root / "new")])[0], 2)
+            adapter.assert_not_called()
+
     def test_both_clients_use_minimized_prompt_and_importable_proposals(self):
         path, summary = self.cli_context()
         for client in Client:

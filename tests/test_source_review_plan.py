@@ -121,6 +121,22 @@ class SourceReviewPlanTests(unittest.TestCase):
         self.assertNotIn("FIRST-TARGET", log)
         self.assertNotIn("SECOND-TARGET", log)
 
+    def test_review_plan_profiles_limit_total_prompt_bytes(self):
+        for mode, limit in (("light", 96 * 1024), ("deep", 1024 * 1024)):
+            self.plan_path = self.root / (mode + ".json")
+            code, out, err = self.invoke(self.prepare_args(extra=("--mode", mode)))
+            self.assertEqual(code, 0, err)
+            summary = json.loads(out)
+            self.assertEqual(summary["max_prompt_bytes"], limit)
+            self.assertEqual(summary["review_profile"], mode)
+            self.assertEqual(summary["max_source_bytes"], 8192 if mode == "light" else 32768)
+            self.assertEqual(summary["candidate_count"], 2)
+            self.assertEqual(summary["planned_sessions"], 6)
+        self.plan_path = self.root / "too-small.json"
+        code, _, _ = self.invoke(self.prepare_args(extra=("--mode", "deep", "--max-prompt-bytes", "1")))
+        self.assertEqual(code, 2)
+        self.assertFalse(self.plan_path.exists())
+
     def test_preview_no_model_and_sealed_candidate_set(self):
         summary = self.create_plan()
         with self.factory() as factory:

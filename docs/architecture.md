@@ -14,7 +14,7 @@ Domain code must not depend on model SDKs, HTTP, process execution, or storage. 
 
 ## Command and local input boundaries
 
-`magi_sec.cli` is the stable entry point and registry for the 22 public
+`magi_sec.cli` is the stable entry point and registry for public
 commands. The `commands` package groups review/client setup, detector imports
 and labs, source workflows, assessment and benchmark commands. Shared CLI
 argument handling, per-role client configuration and evidence-key loading
@@ -30,6 +30,18 @@ assessment document reads; individual schemas and HMAC domains remain
 unchanged. Neither helper grants execution, install or provider-transfer
 authority. Existing command options, report formats, exit states and consensus
 policy remain unchanged.
+
+## Review effort presets
+
+[Light and Deep](review-modes.ko.md) are optional provider-neutral workload
+presets. Light can select a deterministic bounded subset of an authenticated
+candidate inventory based on detector-reported label hints; Deep selects all
+prepared candidates or fails if over budget. Both dispatch complete three-role
+groups. Explicit candidate selections are never truncated. Mode and omitted
+counts are recorded in the sealed assessment execution metadata. Source
+selection and prompt/time budgets have corresponding optional defaults;
+existing scope, approval, evidence, and consensus semantics remain unchanged.
+Already sealed source selections are not automatically enlarged or shrunk.
 
 ## Client and detector adapters
 

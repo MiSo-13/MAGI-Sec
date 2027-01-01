@@ -76,6 +76,26 @@ magi-sec run --request examples/manual-review/request.json --client codex --allo
 현재 구현은 허가된 요청 데이터만 전송하는 도구 비활성 텍스트 리뷰로, 소스 자동 탐색이나 스캔은 하지 않습니다.
 실제 모델 추론과 전체 호환성은 아직 검증하지 않았습니다. [상세 사용 방법 및 제약](docs/automated-review.md)
 
+## 사용 목적에 맞는 점검 강도 선택
+
+개인 개발자와 팀 모두 필요한 검토 강도를 직접 선택할 수 있습니다.
+준비된 승인 평가 디렉터리에서 AI 호출 없이 먼저 계획을 확인하세요.
+
+| 모드 | 기본 후보 범위 | 세션 상한 | 전체 시간 상한 |
+| --- | --- | ---: | ---: |
+| `--mode light` | 신고 라벨 우선 최대 3개 | 9 | 4분 |
+| `--mode deep` | 준비된 전체 (최대 32개) | 96 | 30분 |
+
+```bash
+magi-sec assessment-run --run-dir runs/synthetic-assessment --mode light --client codex --dry-run
+magi-sec assessment-run --run-dir runs/synthetic-assessment --mode deep --client claude --dry-run
+```
+
+각 후보는 항상 세 독립 역할이 검토합니다. 모드는 시간·세션·소스
+컨텍스트의 기본 예산을 조절할 뿐 합의, 승인이나 증거 기준을 약화하지
+않습니다. 기업 정책 파일은 선택 기능이며, 기존 명시적 예산 옵션도
+그대로 사용 가능합니다. [Light/Deep 사용 가이드](docs/review-modes.ko.md)
+
 ## 통합 보안 평가 워크플로
 
 **AI 소스 직접 탐색 (실험적):** 별도 `magi-discover` 스킬을 Codex 또는 Claude Code에 설치하고 승인된 로컬 소스를 읽기 전용으로 검토한 결과를 `assessment-prepare --tool source-review`로 연결할 수 있습니다. 탐색 결과는 미검증 후보일 뿐 독립 투표가 아니며, 별도의 세 리뷰 세션이 필요합니다. [AI 소스 탐색 가이드](docs/source-discovery.ko.md)
