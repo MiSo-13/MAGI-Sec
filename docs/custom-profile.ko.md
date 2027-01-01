@@ -149,3 +149,9 @@ magi-sec assessment-run --run-dir runs/assessment \
 `--relation-depth`, `--max-related-ranges`는 개별 명령에서 명시적으로
 조정하는 옵션이며 기존 프로필 JSON 스키마와 HMAC 계약은 바꾸지 않습니다.
 [관계 기반 증분 탐색](source-relations.ko.md)
+
+`source-review-plan --relations ...`도 base_mode 관계 기본값과
+`source_bytes`, `review_lines`, `prompt_bytes`를 적용합니다. 모든
+선택 후보의 기본 역할 프롬프트를 먼저 확보하고 추가 범위가 초과하는
+경우 v2 계획에 경고를 기록합니다. 프로필 스키마나 HMAC은 기존과
+동일합니다. [후보별 리뷰 계획](source-review-plan.ko.md)

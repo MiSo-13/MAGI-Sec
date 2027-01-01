@@ -87,3 +87,10 @@ magi-sec assessment-status --run-dir "$HOME/magi-private/runs/demo-round-01"
 결합할 수 있습니다. 관련 범위 제한 및 선택되지 않은 관계를 확인하고
 외부 제공자 전송을 별도 승인받으세요. CodeGraph 미설치 시 기존
 변경 줄 컨텍스트 또는 수동 좌표 방식으로 진행할 수 있습니다.
+
+여러 소스 리뷰 후보가 준비되었고 승인된 관계 힌트가 있다면
+`source-review-plan --relations ...`로 후보별 문맥과 전체 프롬프트
+예산을 확인하세요. 관계를 제외한 v2 계획은 코드 3일 수 있지만
+선택 후보들의 기본 문맥을 보존합니다. 보고서에 남은 경고의 후보와
+원인을 확인한 뒤 별도 전송을 승인하거나 새 계획을 준비하세요.
+[일괄 리뷰](source-review-plan.ko.md)

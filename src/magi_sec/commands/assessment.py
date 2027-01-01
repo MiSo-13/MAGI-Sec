@@ -320,7 +320,7 @@ def _assessment_run(args: argparse.Namespace) -> int:
             output = preview_batch(prepared, plan, settings.configs, source_review=source_review, source_plan=source_plan,
                                    review_profile=settings.mode, selection_strategy=strategy, custom_profile=settings.profile_ref)
             sys.stdout.write(json.dumps(output, ensure_ascii=True, indent=2) + "\n")
-            return 0
+            return 3 if source_plan is not None and source_plan.relation_warnings else 0
         print(f"magi-sec: reviewing {len(plan.candidate_ids)} selected candidates "
               f"({plan.planned_sessions} planned sessions; {plan.max_seconds}s batch budget)",
               file=sys.stderr)

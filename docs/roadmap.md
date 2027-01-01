@@ -97,3 +97,10 @@ The existing discovery and single-candidate three-role review bindings can
 use the resulting sealed context. Actual CodeGraph query compatibility,
 relation expansion in batch source-review plans, measured provider
 token/cost and candidate recall remain separate gates.
+
+[Relation-aware source review plans](source-review-plan.ko.md) now extend
+the existing three-role batch flow with per-candidate optional graph ranges,
+mandatory base prompt reservation, deterministic residual budget allocation
+and sealed warning metadata. Prior v1 plans remain compatible. Candidate
+recall and monetary/token usage, direct approved graph query integration
+and real mixed-client acceptance remain independent release gates.

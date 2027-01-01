@@ -329,3 +329,19 @@ traversal through budget-rejected endpoints. Graph origin is declared, not
 verified; the context and exact transfer approval remain unchanged. Optional
 graph tooling is not invoked by MAGI, and the graph relation itself is never
 used as evidence.
+
+### Relation-aware batched source review plans
+
+The relation-aware path extends the existing anchored source review plan
+using operator-supplied coordinate hints and the same source snapshots.
+It builds all mandatory candidate windows, reserves their exact three-role
+application prompt bytes in aggregate, then admits optional graph ranges in
+stable sealed candidate order under the residual prompt and per-context
+budgets. No candidate is silently dropped. The v2 plan seals sanitized
+per-candidate omission counts, graph input digest and budget deltas under a
+distinct HMAC domain; the original v1 format and HMAC remain readable and
+unchanged without hints. Exact plan approval is still required before
+constructing any provider adapter. Selection warnings propagate to the
+sealed report, status inspection and existing policy gate independently of
+reviewer completion. Graph provenance, actual model cost and graph
+completeness remain unverified.

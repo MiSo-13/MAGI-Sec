@@ -584,6 +584,8 @@ def render_assessment_markdown(report: dict) -> str:
             f"{plan['total_selected_bytes']} selected source bytes · {plan['planned_prompt_bytes']} planned prompt bytes",
             f"Source review plan seal: `{plan['plan_hmac_sha256']}` (coverage NOT_ATTESTED)", "",
         ]
+        if plan.get("relation_warnings") is True:
+            lines[6:6] = ["Related source context has selection warnings; inspect omitted ranges.", ""]
     lines.extend(f"| {status} | {count} |" for status, count in counts["finding_statuses"].items())
     lines.extend(["", "## Participant results", "", "| State | Count |", "| --- | ---: |"])
     lines.extend(f"| {state} | {count} |" for state, count in counts["participant_states"].items())

@@ -160,3 +160,17 @@ endpoints. The existing relation selection is bounded and may omit related
 ranges; inspect warnings rather than treating them as complete coverage.
 Never execute/install tools automatically or use an index outside the
 approved snapshot. Without relationship data use ordinary Git diff context.
+
+For a batch of anchored source-review candidates from one approved snapshot,
+an operator-prepared relationship file may also be supplied to
+`source-review-plan --relations HINTS --mode light` together with the usual
+scope, snapshot, proposals, selection and new private output options.
+The v2 plan reserves every selected candidate's base three-role application
+prompt before allocating residual prompt budget in sealed candidate order.
+It records excluded relationships and may produce a valid plan with exit 3.
+Inspect all candidate contexts and warning counts, and repeat the exact
+`assessment-run --source-review-plan PLAN --dry-run` before separate provider
+and exact plan-seal approval. If warnings occur, preserve them in the final
+report and status inspection; do not silently reduce candidate selection or
+interpret three completed roles as complete relationship coverage. No graph
+execution or install is authorized by a plan.
