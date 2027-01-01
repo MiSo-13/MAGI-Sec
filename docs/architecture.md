@@ -14,7 +14,7 @@ Domain code must not depend on model SDKs, HTTP, process execution, or storage. 
 
 ## Command and local input boundaries
 
-`magi_sec.cli` is the stable entry point and registry for the 21 public
+`magi_sec.cli` is the stable entry point and registry for the 22 public
 commands. The `commands` package groups review/client setup, detector imports
 and labs, source workflows, assessment and benchmark commands. Shared CLI
 argument handling, per-role client configuration and evidence-key loading
@@ -245,4 +245,14 @@ Evidence authority remains confined to these fixed fixtures.
 
 ## Outputs and evaluation
 
-Plan a versioned JSON finding/report schema, Markdown reports and later SARIF export. Measure detection and false-positive rates, abstention/coverage, evidence correctness and agreement; evaluate against a labeled synthetic corpus including secure cases. Run deterministic consensus tests separately from nondeterministic model evaluations.
+The [SARIF 2.1.0 export](assessment-sarif.ko.md) is a local adapter for
+authenticated aggregate JSON reports. It projects enum-only verdict metadata,
+keyed candidate identifiers and source import states into review results
+with level none. It never asserts confirmed vulnerabilities, fabricated
+severity, remediation or passes. The default result contains no location;
+explicitly approved file/line export checks a sealed source plan against
+the original prepared inventory and exact candidate identities, without
+reopening a source checkout or forwarding slices. No upload authority is
+granted; external consumer behavior remains a separate integration gate.
+
+Maintain the versioned JSON finding/report schema and Markdown reports. Measure detection and false-positive rates, abstention/coverage, evidence correctness and agreement; evaluate against a labeled synthetic corpus including secure cases. Run deterministic consensus tests separately from nondeterministic model evaluations.
