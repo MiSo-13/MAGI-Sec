@@ -109,6 +109,16 @@ magi-sec source-context \
 삭제된 코드를 전달하지 않으며 항상 부분 탐색으로 표시합니다.
 [Git 증분 탐색 가이드](git-diff-review.ko.md)를 참고하세요.
 
+## 선택: 변경 코드의 호출·참조 관계 확장
+
+승인된 CodeGraph 인덱스에서 얻은 호출자/피호출자 등 관계를 경로와
+줄 좌표만 가진 `magi-source-relations/1`로 정리한 경우
+`source-context --git-diff ... --relations ...`로 기존 변경 범위와
+결합할 수 있습니다. Light/Deep 기본 깊이 및 검토 예산에 따라
+추가 관계를 제한합니다. CodeGraph 네이티브 응답의 자동 가져오기,
+관계 자체의 검증 또는 인덱싱은 수행하지 않습니다.
+[관계 기반 증분 탐색 가이드](source-relations.ko.md)
+
 ## 3. 실제 줄 범위로 컨텍스트 생성
 
 그래프의 텍스트 전체는 전달하지 않습니다. 원본 스냅샷에 대해

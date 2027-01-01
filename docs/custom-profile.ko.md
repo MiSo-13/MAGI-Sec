@@ -143,3 +143,9 @@ magi-sec assessment-run --run-dir runs/assessment \
 프로필은 보안 정책이나 보안 증거가 아닙니다. 개인과 기업 모두 검토
 강도를 조정할 수 있지만, 실제 스캐너 수행 또는 배포 커밋 일치 여부,
 실제 안전성, AI 모델 정확도는 별도로 검증해야 합니다.
+
+관계 기반 증분 컨텍스트에서는 신뢰한 프로필의 base_mode가 관계 탐색
+깊이/개수의 기본값을 정하고 `source_bytes`, `diff_lines`가 적용됩니다.
+`--relation-depth`, `--max-related-ranges`는 개별 명령에서 명시적으로
+조정하는 옵션이며 기존 프로필 JSON 스키마와 HMAC 계약은 바꾸지 않습니다.
+[관계 기반 증분 탐색](source-relations.ko.md)

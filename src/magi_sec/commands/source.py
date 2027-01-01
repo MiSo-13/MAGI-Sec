@@ -33,6 +33,9 @@ from magi_sec.adapters.source_context import (
 from magi_sec.adapters.git_diff_context import (
     DEFAULT_DIFF_SURROUNDING_LINES, build_git_diff_context, read_git_diff,
 )
+from magi_sec.adapters.source_relations import (
+    DEFAULT_RELATED_RANGES, DEFAULT_RELATION_DEPTH, DEEP_RELATED_RANGES, DEEP_RELATION_DEPTH,
+)
 from magi_sec.adapters.source_review_plan import (
     DEFAULT_MAX_PROMPT_BYTES,
     DEFAULT_SURROUNDING_LINES,
@@ -50,7 +53,7 @@ from magi_sec.application.review import ReviewInputError
 from magi_sec.domain.models import AssessmentState
 
 from .common import (
-    session_timeout, evidence_key, add_review_mode, mode_default, read_custom_profile, profile_summary,
+    session_timeout, evidence_key, add_review_mode, mode_default, mode_name, read_custom_profile, profile_summary,
     check_profile_approval,
 )
 
@@ -128,11 +131,22 @@ def _source_context(args: argparse.Namespace) -> int:
         if os.path.lexists(args.output):
             raise DetectorInputError("context output already exists")
         max_bytes = mode_default(args, "max_bytes", "source_bytes", DEFAULT_SOURCE_BYTES, custom)
+        relations_requested = args.relations is not None
+        if ((relations_requested and args.git_diff is None)
+                or (not relations_requested and (args.relation_depth is not None or args.max_related_ranges is not None))):
+            raise DetectorInputError("source relation options require --git-diff and --relations")
         if args.git_diff is not None:
+            deep = mode_name(args, custom) == "deep"
+            depth = args.relation_depth if args.relation_depth is not None else (
+                DEEP_RELATION_DEPTH if deep else DEFAULT_RELATION_DEPTH)
+            related_limit = args.max_related_ranges if args.max_related_ranges is not None else (
+                DEEP_RELATED_RANGES if deep else DEFAULT_RELATED_RANGES)
             context, summary = build_git_diff_context(
                 read_git_diff(args.git_diff), read_document(args.snapshot), args.project_root, scope, key,
                 surrounding_lines=mode_default(args, "surrounding_lines", "diff_lines", DEFAULT_DIFF_SURROUNDING_LINES, custom),
                 max_bytes=max_bytes,
+                raw_relations=read_document(args.relations) if relations_requested else None,
+                relation_depth=depth, max_related_ranges=related_limit,
             )
             if context is not None:
                 write_new_document(args.output, encode_context(context))
@@ -289,6 +303,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     selection.add_argument("--ast-grep-json", type=Path, help="Bounded read-only ast-grep JSON matches; coordinates only.")
     selection.add_argument("--git-diff", type=Path, help="Bounded operator-generated Git zero-context patch.")
     context.add_argument("--surrounding-lines", type=int, help="Git diff context lines per side (default 3, maximum 50).")
+    context.add_argument("--relations", type=Path, help="Optional snapshot-bound relation hints with --git-diff only.")
+    context.add_argument("--relation-depth", type=int, help="Relation graph hop limit (1-3; requires --relations).")
+    context.add_argument("--max-related-ranges", type=int, help="Maximum additional relation ranges (1-32; requires --relations).")
     context.add_argument("--max-bytes", type=int)
     add_review_mode(context)
     context.add_argument("--output", required=True, type=Path)

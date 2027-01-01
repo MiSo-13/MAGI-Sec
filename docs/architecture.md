@@ -316,3 +316,16 @@ object queries to match a full explicit HEAD with the original snapshot's
 re-verified selected bytes. It never updates refs, applies earlier votes or
 attests the entire checkout, other detector origin or reviewer source use.
 The separate sealed receipt is not an automatic policy gate.
+
+### Bounded relation-guided incremental context
+
+The [relation-hint adapter](source-relations.ko.md) accepts a strict portable
+coordinate-only edge document tied to the current snapshot identifier.
+All endpoints, including disconnected ones, are checked before byte reads.
+Only verified selected source bytes form the existing diff context and
+additional admitted ranges. Deterministic bidirectional breadth-first
+expansion retains the base context, reports skipped ranges and stops
+traversal through budget-rejected endpoints. Graph origin is declared, not
+verified; the context and exact transfer approval remain unchanged. Optional
+graph tooling is not invoked by MAGI, and the graph relation itself is never
+used as evidence.

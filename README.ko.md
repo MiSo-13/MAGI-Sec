@@ -249,6 +249,15 @@ magi-sec benchmark-evaluate --run-dir runs/spring-benchmark --format markdown
 AI·스캐너 호출 없이 진행하며, 선택 영역 밖의 변경이나 과거 투표의
 유효성을 인증하지 않습니다. [실제 사용법](docs/assessment-revision.ko.md)
 
+### CodeGraph·수동 관계 힌트를 활용한 관련 코드 선별
+
+`source-context --git-diff ... --relations ... --mode light`는
+검증된 변경 줄에 연결되는 호출자·피호출자·import·참조 좌표를
+정해진 예산 내에서 추가합니다. Deep은 더 넓은 관계 탐색을 지원하며
+CodeGraph가 없어도 수동 좌표 또는 기존 변경 줄 방식으로 진행할 수
+있습니다. 자동 도구 실행/설치 및 AI 전송은 없습니다.
+[관계 기반 증분 탐색 가이드](docs/source-relations.ko.md)
+
 ## 취약점 평가 이력 및 재검증 비교
 
 동일한 평가 ID·승인 스코프·소스 ID·HMAC 키를 유지하고, 새로운 라운드 ID로

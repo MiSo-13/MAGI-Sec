@@ -22,6 +22,10 @@ from .source_context import (
     _context_from_verified_files,
 )
 from .source_snapshot import SnapshotFile, _parse_snapshot, verify_source_snapshot
+from .source_relations import (
+    DEFAULT_RELATED_RANGES, DEFAULT_RELATION_DEPTH, expand_relation_context,
+    parse_relation_hints, validate_relation_limits,
+)
 
 MAX_DIFF_BYTES = 2 * 1024 * 1024
 MAX_DIFF_FILES = 256
@@ -271,6 +275,8 @@ def _file_ranges(file: DiffFile, raw: bytes, surrounding: int) -> tuple[LineRang
 def build_git_diff_context(
     raw_diff: bytes, raw_snapshot: bytes, root: Path, scope: ArtifactScope, key: bytes, *,
     surrounding_lines: int = DEFAULT_DIFF_SURROUNDING_LINES, max_bytes: int = DEFAULT_SOURCE_BYTES,
+    raw_relations: bytes | None = None, relation_depth: int = DEFAULT_RELATION_DEPTH,
+    max_related_ranges: int = DEFAULT_RELATED_RANGES,
 ) -> tuple[SourceContext | None, dict]:
     """Produce only current approved slices; never infer full review coverage."""
     if (type(surrounding_lines) is not int or not 0 <= surrounding_lines <= MAX_DIFF_SURROUNDING_LINES
@@ -278,6 +284,10 @@ def build_git_diff_context(
         raise DetectorInputError("invalid Git diff context budget")
     files = parse_git_diff(raw_diff)
     snapshot = _parse_snapshot(raw_snapshot, scope, key)
+    hints = None
+    if raw_relations is not None:
+        validate_relation_limits(relation_depth, max_related_ranges)
+        hints = parse_relation_hints(raw_relations, snapshot, key)
     approved = {file.path for file in snapshot.files}
     counts = Counter(patch_files=len(files), patch_hunks=sum(len(item.hunks) for item in files),
                      selected_hunks=0, deletion_only_hunks=0, deleted_files=0, unsupported_files=0,
@@ -299,8 +309,12 @@ def build_git_diff_context(
             selected[file.new_path] = file
     captured: dict[str, bytes] = {}
 
+    capture_paths = set(selected)
+    if hints is not None:
+        capture_paths.update(node.path for edge in hints.edges for node in (edge.source, edge.target))
+
     def capture(item: SnapshotFile, raw: bytes) -> None:
-        if item.path in selected:
+        if item.path in capture_paths:
             captured[item.path] = raw
 
     verify_source_snapshot(raw_snapshot, root, scope, key, on_verified_file=capture)
@@ -318,7 +332,13 @@ def build_git_diff_context(
     context = (_context_from_verified_files(
         snapshot, captured, key, tuple(ranges), max_bytes=max_bytes, allow_complete_selection=False,
     ) if ranges else None)
-    warnings = context is None or any(counts[name] for name in (
+    relation_summary = {}
+    if hints is not None:
+        context, relation_summary = expand_relation_context(
+            snapshot, captured, key, context, hints, depth=relation_depth,
+            max_related_ranges=max_related_ranges, max_bytes=max_bytes,
+        )
+    warnings = context is None or bool(relation_summary.get("relation_warnings")) or any(counts[name] for name in (
         "deleted_files", "unsupported_files", "out_of_scope_files", "outside_snapshot_files",
         "empty_current_files", "metadata_changed_files", "deletion_only_hunks",
     ))
@@ -331,7 +351,7 @@ def build_git_diff_context(
         }),
         "schema_version": "magi-git-diff-context-summary/1",
         "context_schema_version": CONTEXT_SCHEMA,
-        "selection_mode": "GIT_DIFF",
+        "selection_mode": "GIT_DIFF_RELATIONS" if hints is not None else "GIT_DIFF",
         "diff_hmac_sha256": keyed_digest(key, b"source-git-diff/1", raw_diff),
         "diff_counts": dict(counts),
         "surrounding_lines": surrounding_lines,
@@ -339,5 +359,6 @@ def build_git_diff_context(
         "diff_provenance_verified": False,
         "coverage": "NOT_ATTESTED",
         "has_warnings": warnings,
+        **relation_summary,
     }
     return context, summary

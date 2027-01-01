@@ -32,6 +32,11 @@ not a sandbox or an authority to expand access.
    all selected snapshot lines were reviewed. Retain prior assessment
    results separately. If no such approved context exists, ask for the
    precise changed ranges or have the operator prepare it.
+   If explicitly approved relation coordinates exist, the operator can add
+   `--relations` when creating that diff context. Follow the bounded
+   [relation hint format](references/candidates.md#optional-incremental-relationship-hints). Inspect missing/limited
+   relationships and never enlarge a sealed context within a discovery run.
+
    If the operator has already approved a local CodeGraph index built solely
    from the explicit snapshot files, prefer one focused structural query for
    relevant symbols and call paths over broad file reads. Do not silently

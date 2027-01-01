@@ -215,6 +215,16 @@ its original snapshot and selected file bytes at an explicitly supplied local
 Git HEAD. Neither reuses previous votes or certifies the entire checkout.
 See the [revision and snapshot comparison guide (Korean)](docs/assessment-revision.ko.md).
 
+### Optional relationship-guided incremental context
+
+`source-context --git-diff ... --relations ... --mode light` combines
+verified changed-line context with bounded caller/callee, import and
+reference coordinate hints from operator-approved CodeGraph or manual
+navigation. Deep permits wider expansion; explicit overrides and the
+existing source budget remain available. No tool installation, native graph
+invocation or provider transfer occurs. See the
+[relationship-guided incremental review guide (Korean)](docs/source-relations.ko.md).
+
 ## Compare assessment rounds
 
 Save each JSON result from `assessment-collect` or authorized `assessment-run`.
