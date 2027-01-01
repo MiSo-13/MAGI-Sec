@@ -139,6 +139,19 @@ unreviewed rather than passing. These are workload defaults, not billing
 limits, coverage or verified safety. Organizational policy is optional.
 See the [review modes guide (Korean)](docs/review-modes.ko.md).
 
+### Save a custom review profile
+
+```bash
+magi-sec profile-init --mode light --profile-id my-backend --output my-review.json
+magi-sec assessment-run --run-dir runs/synthetic-assessment --profile my-review.json --dry-run
+```
+
+Edit the generated JSON to save the base mode, selection strategy, review and
+source budgets, default/per-role Codex or Claude configuration, and optional
+model identifiers. An explicit CLI option takes precedence. Profiles are
+never implicitly loaded and cannot grant execution or transfer authority.
+See the [custom review profile guide (Korean)](docs/custom-profile.ko.md).
+
 ## Local security-policy benchmark
 
 Use `benchmark-prepare` and `benchmark-evaluate` to execute the fixed in-process

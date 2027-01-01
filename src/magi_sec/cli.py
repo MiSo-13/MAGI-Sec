@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 
 from magi_sec.adapters.document_io import read_document as read_document
-from magi_sec.commands import assessment, benchmark, detectors, review, source
+from magi_sec.commands import assessment, benchmark, detectors, profile, review, source
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -21,6 +21,7 @@ def build_parser() -> argparse.ArgumentParser:
     detectors.register(subparsers)
     assessment.register(subparsers)
     benchmark.register(subparsers)
+    profile.register(subparsers)
     return parser
 
 

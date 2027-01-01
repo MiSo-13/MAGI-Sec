@@ -137,6 +137,20 @@ class SourceReviewPlanTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertFalse(self.plan_path.exists())
 
+    def test_custom_profile_budget_applies_to_source_review_plan(self):
+        profile = self.root / "profile.json"
+        profile.write_text(json.dumps({"schema_version": "magi-review-profile/1",
+            "profile_id": "source-personal", "base_mode": "light",
+            "budgets": {"prompt_bytes": 131072, "review_lines": 3, "source_bytes": 4096}}))
+        code, out, err = self.invoke(self.prepare_args(extra=("--profile", str(profile))))
+        self.assertEqual(code, 0, err)
+        summary = json.loads(out)
+        self.assertEqual(summary["max_prompt_bytes"], 131072)
+        self.assertEqual(summary["max_source_bytes"], 4096)
+        self.assertEqual(summary["surrounding_lines"], 1)  # explicit fixture CLI override
+        self.assertEqual(summary["custom_profile"]["profile_id"], "source-personal")
+        self.assertEqual(summary["candidate_count"], 2)
+
     def test_preview_no_model_and_sealed_candidate_set(self):
         summary = self.create_plan()
         with self.factory() as factory:

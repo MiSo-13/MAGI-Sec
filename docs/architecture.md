@@ -43,6 +43,16 @@ selection and prompt/time budgets have corresponding optional defaults;
 existing scope, approval, evidence, and consensus semantics remain unchanged.
 Already sealed source selections are not automatically enlarged or shrunk.
 
+[Custom review profiles](custom-profile.ko.md) use a strict, bounded operator
+JSON file loaded only through an explicit path. Validated defaults resolve
+from the chosen built-in mode, saved overrides and explicit CLI options.
+The profile adapter reuses existing execution ceilings and participant model
+validation, and records a domain-separated HMAC reference plus the effective
+execution settings in assessment reports. No profile can grant transfer,
+scope, provider binary, execution, installation or consensus authority.
+Optional live profile pinning rejects configuration drift before client
+construction; separately approved source selections remain mandatory.
+
 ## Client and detector adapters
 
 The canonical Agent Skills package is consumed by both Codex and Claude Code using their documented project-local discovery paths. The harness has experimental local client adapters, with three independently configured sessions (Codex-only, Claude-only or mixed) submitting the same normalized verdict schema. Missing clients and process or model failures are distinct from verdicts. CLAUDE.md imports shared repository guidance from AGENTS.md; client-specific installation and execution mechanics stay outside the domain.

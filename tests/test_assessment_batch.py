@@ -344,3 +344,93 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(len(self.clients[Client.CODEX].calls), 0)
         self.assertEqual(len(self.clients[Client.CLAUDE].calls), len(self.ids) * 3)
         self.assertEqual(report["coverage"], "NOT_ATTESTED")
+
+    def _custom_profile(self, **overrides):
+        path = self.bundle.parent / "profile.json"
+        path.write_text(json.dumps({
+            "schema_version": "magi-review-profile/1", "profile_id": "personal-test", "base_mode": "light",
+            **overrides,
+        }))
+        return path
+
+    def test_custom_profile_budget_role_models_preview_and_sealed_live_report(self):
+        from magi_sec.adapters.review_profile_config import load_review_profile
+        from magi_sec.adapters.artifact_codec import canonical_json, keyed_digest
+        path = self._custom_profile(budgets={"max_sessions": 6, "max_seconds": 91, "session_timeout": 32},
+                                    client="claude", roles={"auditor": "codex"},
+                                    models={"codex": "test-codex", "claude": "test-claude"})
+        args = ["--profile", str(path)]
+        ref = load_review_profile(path).reference(KEY).summary()
+        with self.factory() as factory:
+            code, preview, err = self.invoke([*args, "--dry-run"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(preview["custom_profile"], ref)
+            self.assertEqual((preview["planned_sessions"], preview["max_seconds"], preview["session_timeout"]),
+                             (6, 91, 32))
+            self.assertEqual(preview["roles"]["MAGI-01"], {"client": "claude", "requested_model": "test-claude"})
+            self.assertEqual(preview["roles"]["MAGI-03"], {"client": "codex", "requested_model": "test-codex"})
+            self.assertEqual(self.invoke(args)[0], 2)
+            self.assertEqual(self.invoke([*args, "--allow-provider-transfer", "--approved-profile", "wrong"])[0], 2)
+            self.assertEqual(self.invoke([*args, "--dry-run", "--approved-profile", ref["profile_hmac_sha256"]])[0], 2)
+            factory.assert_not_called()
+            code, report, err = self.invoke([*args, "--allow-provider-transfer",
+                                            "--approved-profile", ref["profile_hmac_sha256"]])
+        self.assertEqual(code, 3, err)
+        self.assertEqual(report["execution"]["custom_profile"], ref)
+        self.assertEqual(report["execution"]["roles"], preview["roles"])
+        self.assertEqual(report["execution"]["dispatched_sessions"], 6)
+        self.assertEqual(len(self.clients[Client.CLAUDE].calls), 4)
+        self.assertEqual(len(self.clients[Client.CODEX].calls), 2)
+        self.assertEqual(len(report["findings"]), len(self.ids))
+        self.assertTrue(report["has_warnings"])
+        seal = report.pop("report_hmac_sha256")
+        self.assertEqual(seal, keyed_digest(KEY, b"assessment-report/1", canonical_json(report)))
+
+    def test_custom_profile_explicit_cli_overrides_role_default_selection_and_budget(self):
+        path = self._custom_profile(budgets={"max_sessions": 6, "max_seconds": 91},
+                                    client="claude", roles={"auditor": "claude"},
+                                    models={"codex": "saved-model", "claude": "saved-claude"})
+        with self.factory() as factory:
+            code, preview, err = self.invoke(["--profile", str(path), "--client", "codex",
+                                             "--verifier", "claude", "--codex-model", "cli-model",
+                                             "--max-sessions", "3", "--timeout", "25", "--max-seconds", "30",
+                                             "--candidate", self.ids[-1], "--dry-run"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(preview["candidate_ids"], [self.ids[-1]])
+            self.assertEqual(preview["selection_strategy"], "EXPLICIT_CANDIDATES")
+            self.assertEqual((preview["planned_sessions"], preview["max_seconds"], preview["session_timeout"]),
+                             (3, 30, 25))
+            self.assertEqual(preview["roles"]["MAGI-03"], {"client": "codex", "requested_model": "cli-model"})
+            self.assertEqual(preview["roles"]["MAGI-02"], {"client": "claude", "requested_model": "saved-claude"})
+            factory.assert_not_called()
+
+    def test_custom_selection_strategies_and_safe_rejection(self):
+        with self.factory() as factory:
+            path = self._custom_profile(selection="explicit")
+            args = ["--profile", str(path), "--dry-run"]
+            self.assertEqual(self.invoke(args)[0], 2)
+            self.assertEqual(self.invoke([*args, "--candidate", self.ids[0]])[0], 0)
+            self._custom_profile(selection="all")
+            self.assertEqual(self.invoke(args)[0], 2)  # over default nine sessions
+            self.assertEqual(self.invoke([*args, "--max-sessions", "24"])[0], 0)
+            self._custom_profile(base_mode="deep", selection="triage", budgets={"max_sessions": 3})
+            code, preview, err = self.invoke(args)
+            self.assertEqual(code, 0, err)
+            self.assertEqual(preview["review_profile"], "deep")
+            self.assertEqual(preview["selection_strategy"], "NATIVE_LABEL_TRIAGE")
+            self.assertEqual(preview["selected_candidates"], 1)
+            self._custom_profile(allow_provider_transfer=True)
+            code, out, err = self.invoke(["--profile", str(path), "--allow-provider-transfer"])
+            self.assertEqual(code, 2)
+            self.assertEqual(out, "")
+            factory.assert_not_called()
+
+    def test_custom_profile_without_explicit_path_is_not_auto_loaded(self):
+        path = self._custom_profile(allow_provider_transfer=True)
+        with self.factory() as factory, patch("magi_sec.commands.common.load_review_profile") as loader:
+            code, plan, err = self.invoke(["--mode", "light", "--dry-run"])
+            self.assertEqual(code, 0, err)
+            self.assertTrue(path.exists())
+            self.assertNotIn("custom_profile", plan)
+            loader.assert_not_called()
+            factory.assert_not_called()

@@ -16,6 +16,7 @@ from .hosted_batch import (
     HostedBatch, plan_selection, preview_selection,
 )
 from .local_cli import LocalCLIAdapter
+from .review_profile_config import ProfileReference
 from .source_review_context import SourceReviewAdapter, SourceReviewBinding, verify_binding
 from .source_review_plan import SourceReviewPlan, encode_source_review_plan, load_source_review_plan
 
@@ -31,7 +32,11 @@ def plan_batch(
     )
 
 
-def _validate_profile(profile: str | None, selection_strategy: str | None) -> None:
+def _validate_profile(profile: str | None, selection_strategy: str | None,
+                      custom_profile: ProfileReference | None = None) -> None:
+    if custom_profile is not None and (not isinstance(custom_profile, ProfileReference)
+                                       or custom_profile.base_mode != profile):
+        raise DetectorInputError("invalid review profile reference")
     if profile is not None and (profile not in PROFILES or selection_strategy not in (
         "NATIVE_LABEL_TRIAGE", "ALL_CANDIDATES", "EXPLICIT_CANDIDATES", "SEALED_SOURCE_PLAN",
     )):
@@ -39,8 +44,8 @@ def _validate_profile(profile: str | None, selection_strategy: str | None) -> No
 
 
 def _profile_summary(prepared: PreparedAssessment, plan: BatchPlan, profile: str | None,
-                     selection_strategy: str | None) -> dict:
-    _validate_profile(profile, selection_strategy)
+                     selection_strategy: str | None, custom_profile: ProfileReference | None) -> dict:
+    _validate_profile(profile, selection_strategy, custom_profile)
     if profile is None:
         return {}
     selected = frozenset(plan.candidate_ids)
@@ -49,6 +54,7 @@ def _profile_summary(prepared: PreparedAssessment, plan: BatchPlan, profile: str
                      if request.candidate.candidate_id in selected)
     return {
         "review_profile": profile,
+        **({"custom_profile": custom_profile.summary()} if custom_profile is not None else {}),
         "selection_strategy": selection_strategy,
         "unselected_candidates": len(prepared.requests) - len(selected),
         "source_selection": [
@@ -64,6 +70,7 @@ def preview_batch(
     configs: Mapping[ParticipantRole, ParticipantConfig],
     *, source_review: SourceReviewBinding | None = None, source_plan: SourceReviewPlan | None = None,
     review_profile: str | None = None, selection_strategy: str | None = None,
+    custom_profile: ProfileReference | None = None,
 ) -> dict:
     return {
         "schema_version": "magi-assessment-execution-plan/1",
@@ -71,7 +78,7 @@ def preview_batch(
         "manifest_hmac_sha256": prepared.manifest["manifest_hmac_sha256"],
         **preview_selection(tuple(request.candidate.candidate_id for _, request in prepared.requests), plan, configs),
         "source_warnings": prepared.manifest["has_warnings"],
-        **_profile_summary(prepared, plan, review_profile, selection_strategy),
+        **_profile_summary(prepared, plan, review_profile, selection_strategy, custom_profile),
         **({"transfer": "normalized_request_and_approved_source_slices",
             "source_review": source_review.summary()} if source_review is not None else {}),
         **({"transfer": "normalized_request_and_approved_source_slices",
@@ -86,9 +93,10 @@ def run_batch(
     source_review: SourceReviewBinding | None = None, approved_context: str | None = None,
     source_plan: SourceReviewPlan | None = None, approved_context_plan: str | None = None,
     review_profile: str | None = None, selection_strategy: str | None = None,
+    custom_profile: ProfileReference | None = None,
 ) -> dict:
     """Run selected requests sequentially, without retries or peer verdicts."""
-    _validate_profile(review_profile, selection_strategy)
+    _validate_profile(review_profile, selection_strategy, custom_profile)
     if source_plan is not None and (source_review is not None or approved_context is not None):
         raise DetectorInputError("choose either a single source context or a source review plan")
     if source_plan is not None:
@@ -125,7 +133,8 @@ def run_batch(
                 finding["execution"]["source_context_hmac_sha256"] = binding.context.context_hmac_sha256
     report["execution"] = {
         **preview_batch(prepared, plan, configs, source_review=source_review, source_plan=source_plan,
-                        review_profile=review_profile, selection_strategy=selection_strategy),
+                        review_profile=review_profile, selection_strategy=selection_strategy,
+                        custom_profile=custom_profile),
         **batch.summary(),
     }
     return seal_assessment_report(report, key)

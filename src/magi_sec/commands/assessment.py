@@ -41,6 +41,9 @@ from .common import (
     evidence_key,
     add_review_mode,
     mode_default,
+    read_custom_profile,
+    mode_name,
+    check_profile_approval,
 )
 
 
@@ -158,7 +161,11 @@ def _assessment_run(args: argparse.Namespace) -> int:
         return 2
     try:
         key = evidence_key()
-        configs = participant_configs(args)
+        custom = read_custom_profile(args)
+        mode = mode_name(args, custom)
+        profile_ref = custom.reference(key) if custom is not None else None
+        check_profile_approval(args, profile_ref)
+        configs = participant_configs(args, custom)
         prepared = load_prepared_assessment(args.run_dir, key)
         source_plan = None
         if args.source_review_plan is not None:
@@ -168,9 +175,9 @@ def _assessment_run(args: argparse.Namespace) -> int:
         if ((source_plan is None and args.approved_context_plan is not None)
                 or (args.dry_run and args.approved_context_plan is not None)):
             raise DetectorInputError("source review plan approval applies only to a live plan run")
-        max_sessions = mode_default(args, "max_sessions", "max_sessions", DEFAULT_MAX_SESSIONS)
-        max_seconds = mode_default(args, "max_seconds", "max_seconds", DEFAULT_MAX_SECONDS)
-        timeout = mode_default(args, "timeout", "session_timeout", 120)
+        max_sessions = mode_default(args, "max_sessions", "max_sessions", DEFAULT_MAX_SESSIONS, custom)
+        max_seconds = mode_default(args, "max_seconds", "max_seconds", DEFAULT_MAX_SECONDS, custom)
+        timeout = mode_default(args, "timeout", "session_timeout", 120, custom)
         if not 3 <= max_sessions <= MAX_SESSIONS:
             raise DetectorInputError("invalid hosted assessment budget")
         chosen = source_plan.candidate_ids if source_plan is not None else args.candidate
@@ -178,7 +185,10 @@ def _assessment_run(args: argparse.Namespace) -> int:
         strategy = ("SEALED_SOURCE_PLAN" if source_plan is not None else
                     "EXPLICIT_CANDIDATES" if chosen else "ALL_CANDIDATES")
         if not chosen and not all_candidates:
-            if args.mode == "light":
+            selection = custom.selection if custom is not None else (
+                "triage" if mode == "light" else "all" if mode == "deep" else "explicit"
+            )
+            if selection == "triage":
                 available = tuple(request.candidate.candidate_id for _, request in prepared.requests)
                 chosen = triage_candidates(
                     available, load_reported_severities(args.run_dir, prepared),
@@ -186,10 +196,10 @@ def _assessment_run(args: argparse.Namespace) -> int:
                 )
                 all_candidates = not available
                 strategy = "NATIVE_LABEL_TRIAGE"
-            elif args.mode == "deep":
+            elif selection == "all":
                 all_candidates = True
             else:
-                raise DetectorInputError("select --mode, --all-candidates or explicit candidate IDs")
+                raise DetectorInputError("explicit selection requires --all-candidates, --candidate or --source-review-plan")
         plan = plan_batch(
             prepared, candidate_ids=chosen, all_candidates=all_candidates,
             max_sessions=max_sessions, max_seconds=max_seconds, session_timeout=timeout,
@@ -206,7 +216,7 @@ def _assessment_run(args: argparse.Namespace) -> int:
             source_review = bind_source_review(prepared, plan, key, read_document(args.source_context), target)
         if args.dry_run:
             output = preview_batch(prepared, plan, configs, source_review=source_review, source_plan=source_plan,
-                                   review_profile=args.mode, selection_strategy=strategy)
+                                   review_profile=mode, selection_strategy=strategy, custom_profile=profile_ref)
             sys.stdout.write(json.dumps(output, ensure_ascii=True, indent=2) + "\n")
             return 0
         print(f"magi-sec: reviewing {len(plan.candidate_ids)} selected candidates "
@@ -218,7 +228,7 @@ def _assessment_run(args: argparse.Namespace) -> int:
             allow_provider_transfer=args.allow_provider_transfer,
             source_review=source_review, approved_context=args.approved_context,
             source_plan=source_plan, approved_context_plan=args.approved_context_plan,
-            review_profile=args.mode, selection_strategy=strategy,
+            review_profile=mode, selection_strategy=strategy, custom_profile=profile_ref,
         )
     except DetectorInputError as exc:
         print(f"magi-sec: {exc}", file=sys.stderr)
@@ -243,6 +253,7 @@ def register_run(subparsers: argparse._SubParsersAction) -> None:
     batch.add_argument("--approved-context-plan", help="Exact source review plan seal from the dry run.")
     add_batch_options(batch, _assessment_run, DEFAULT_MAX_SESSIONS, source_plan=True, profiles=True)
     add_review_mode(batch)
+    batch.add_argument("--approved-profile", help="Optional exact custom profile fingerprint from preview for a live run.")
     add_hosted_options(batch, profiles=True)
     add_binary_options(batch)
 

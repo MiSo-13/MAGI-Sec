@@ -14,3 +14,9 @@ The operator may choose [Light or Deep review effort](../docs/review-modes.ko.md
 when preparing source context or running an assessment. Individual participant
 skills still perform one independent role; the profiles do not authorize
 broader source access, skipped votes, installations or provider transfers.
+
+
+An operator-owned `--profile` can save the selected effort, allowed budget
+defaults and client preferences. Use only an explicitly provided trusted
+profile; never automatically find or apply one in assessed source. See the
+[custom profile guide](../docs/custom-profile.ko.md).

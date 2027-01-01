@@ -96,6 +96,18 @@ magi-sec assessment-run --run-dir runs/synthetic-assessment --mode deep --client
 않습니다. 기업 정책 파일은 선택 기능이며, 기존 명시적 예산 옵션도
 그대로 사용 가능합니다. [Light/Deep 사용 가이드](docs/review-modes.ko.md)
 
+### 나만의 점검 설정 저장
+
+```bash
+magi-sec profile-init --mode light --profile-id my-backend --output my-review.json
+magi-sec assessment-run --run-dir runs/synthetic-assessment --profile my-review.json --dry-run
+```
+
+생성한 JSON에 후보 선택 방식, 세션·문맥 예산, 기본/역할별
+Codex·Claude 클라이언트와 모델을 설정하고 반복 사용합니다.
+명시한 CLI 옵션이 우선하며, 설정 파일은 설치·스캔·전송·범위 변경
+권한을 부여하지 않습니다. [사용자 정의 점검 프로필](docs/custom-profile.ko.md)
+
 ## 통합 보안 평가 워크플로
 
 **AI 소스 직접 탐색 (실험적):** 별도 `magi-discover` 스킬을 Codex 또는 Claude Code에 설치하고 승인된 로컬 소스를 읽기 전용으로 검토한 결과를 `assessment-prepare --tool source-review`로 연결할 수 있습니다. 탐색 결과는 미검증 후보일 뿐 독립 투표가 아니며, 별도의 세 리뷰 세션이 필요합니다. [AI 소스 탐색 가이드](docs/source-discovery.ko.md)
