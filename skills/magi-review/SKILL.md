@@ -19,8 +19,11 @@ permissions or launch scanners.
    Prefer focused structural navigation through a pre-approved local CodeGraph
    index built solely from the approved snapshot files, if available. Use the
    graph only to locate relevant symbols/lines; verify the actual approved
-   source directly and stop at scope boundaries. Never auto-install, configure
-   or sync an index, query a broader index, or access other reviewers' notes.
+   source directly and stop at scope boundaries. Never install or configure
+   tools in a review session. If a useful tool is missing, offer the separate
+   `magi-setup` workflow with explicit approval of the exact installation
+   plan before any setup action. Never sync a broader index, query outside
+   authorized scope, or access other reviewers' notes.
    For syntax-pattern search, an already installed and explicitly approved
    ast-grep read-only query on the same isolated snapshot files is optional;
    never rewrite code or treat tool matches as verification. If unavailable,

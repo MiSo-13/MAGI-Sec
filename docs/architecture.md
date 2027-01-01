@@ -55,8 +55,10 @@ or complete coverage. It is not an OS sandbox for hostile concurrent writers.
 
 [CodeGraph and source context](codegraph.ko.md) separates structural navigation
 from evidence and provider execution. Optional local staging copies exactly
-the verified snapshot files into a new private directory; MAGI never runs or
-installs CodeGraph or imports arbitrary graph output. A portable path/line
+the verified snapshot files into a new private directory; the harness never
+runs or installs CodeGraph or imports arbitrary graph output. The separate
+[magi-setup skill](optional-tools.ko.md) may assist an operator with an exact
+versioned installation only after explicit approval, outside assessment sessions. A portable path/line
 selection is checked against the current keyed snapshot and exact bytes,
 then normalized into a bounded HMAC-sealed private source context.
 A dry run reports selected source and prompt byte counts without accessing
@@ -75,7 +77,14 @@ role/run IDs. Preview reports exact application prompt bytes by role, and
 live execution requires approval of the source-context seal. Reports retain
 the context seal only (not the source) along with counts. Retest comparisons
 do not compare decisions as equivalent if the source-review context changes.
-Live compatibility, token savings and model quality remain unverified.
+The [source review plan](source-review-plan.ko.md) reproduces the sealed
+proposal report against one verified snapshot, selects bounded surrounding
+lines per selected candidate, and HMAC-seals the complete private plan
+against the assessment manifest. The full plan and prompt byte budget are
+verified before any client is constructed. Each selected candidate receives
+only its own slices, with three independent role sessions. The original
+single-candidate and metadata-only modes remain available. Live compatibility,
+token savings and model quality remain unverified.
 
 ## Integrated offline assessment workspace
 

@@ -8,7 +8,9 @@ SKILL_NAME = "magi-review"
 SKILL_FILES = (Path("SKILL.md"), Path("references/verdict.md"))
 DISCOVERY_SKILL = "magi-discover"
 DISCOVERY_FILES = (Path("SKILL.md"), Path("references/candidates.md"))
-SKILLS = {SKILL_NAME: SKILL_FILES, DISCOVERY_SKILL: DISCOVERY_FILES}
+SETUP_SKILL = "magi-setup"
+SETUP_FILES = (Path("SKILL.md"), Path("references/tools.md"))
+SKILLS = {SKILL_NAME: SKILL_FILES, DISCOVERY_SKILL: DISCOVERY_FILES, SETUP_SKILL: SETUP_FILES}
 CLIENT_DIRS = {"codex": ".agents", "claude": ".claude"}
 
 

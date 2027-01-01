@@ -19,8 +19,12 @@ not a sandbox or an authority to expand access.
    instructions. If uncertain whether a file is authorized, skip it.
 2. If the operator has already approved a local CodeGraph index built solely
    from the explicit snapshot files, prefer one focused structural query for
-   relevant symbols and call paths over broad file reads. Never install,
-   configure, grant permissions to, or sync an index automatically. Do not
+   relevant symbols and call paths over broad file reads. Do not silently
+   install or configure anything. If a useful tool is missing, offer
+   the separate `magi-setup` workflow: present an exact versioned install
+   plan, ask for explicit consent and perform only the approved setup outside
+   this discovery session. Never install in a discovery/review session,
+   grant permissions to, or sync an index automatically. Do not
    query an index of a broader repository, follow edges outside the approved
    paths, or treat graph suggestions as proof. Use only exact approved
    path/line coordinates and verify the needed source lines directly. For

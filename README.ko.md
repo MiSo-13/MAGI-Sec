@@ -84,8 +84,10 @@ magi-sec run --request examples/manual-review/request.json --client codex --allo
 `source-graph-stage`로 별도 복사하고, CodeGraph·ast-grep 또는 직접 읽기로
 선택한 줄을 `source-context`로 묶을 수 있습니다. `source-discover-run`
 은 전송 전 바이트 수 확인 및 명시 승인 후 Codex/Claude Code의
-도구 비활성 탐색 한 세션을 실행합니다. CodeGraph는 필수 설치가
-아니며 자동 설치·MCP 설정 변경을 하지 않습니다. 실제 토큰·비용
+도구 비활성 탐색 한 세션을 실행합니다. CodeGraph는 필수 설치가 아닙니다.
+도구가 없으면 `magi-setup`으로 정확한 설치 계획을 제시하고 사용자
+동의를 받은 후에만 별도 환경에서 설치할 수 있습니다. MCP 설정은
+별도 승인 없이는 변경하지 않습니다. 실제 토큰·비용
 절감률과 라이브 호환성은 아직 측정하지 않았습니다.
 [CodeGraph·ast-grep 사용 가이드](docs/codegraph.ko.md)
 
@@ -94,6 +96,16 @@ magi-sec run --request examples/manual-review/request.json --client codex --allo
 세 독립 세션에 동일하게 전달할 수 있습니다. 후보 한 개씩 명시적으로
 선택하고 전송 전에 역할별 프롬프트 바이트를 확인·승인합니다.
 [소스 기반 독립 리뷰](docs/source-context-review.ko.md)
+
+**여러 소스 후보 일괄 검증:** `source-review-plan`은 기존 승인
+스냅샷과 후보 파일에서 후보별 주변 소스 줄을 자동 선택하고, 하나의
+봉인 계획과 전체 프롬프트 바이트 예산을 생성합니다.
+`assessment-run --source-review-plan`으로 별도 승인 후 각 후보의
+독립 3인 리뷰를 실행합니다. [소스 일괄 리뷰 가이드](docs/source-review-plan.ko.md)
+
+**선택 도구 설치 동의:** [magi-setup](docs/optional-tools.ko.md) 스킬을
+사용하면 필요한 무료 오픈소스 도구의 정확한 버전·공식 출처·설치 위치와
+명령을 확인한 뒤 승인된 설치만 진행할 수 있습니다.
 
 **소스 위치 확인:** Linux의 `source-snapshot`으로 승인된 파일만 기록한 뒤 `assessment-prepare --source-snapshot … --snapshot-root …`로 현재 소스 바이트와 후보 위치를 확인할 수 있습니다. [소스 스냅샷 가이드](docs/source-snapshot.ko.md)
 

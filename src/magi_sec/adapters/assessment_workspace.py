@@ -592,6 +592,13 @@ def render_assessment_markdown(report: dict) -> str:
             f"Planned prompt bytes across roles: {source['planned_prompt_bytes']}",
             f"Source context seal: `{source['context_hmac_sha256']}` (coverage NOT_ATTESTED)", "",
         ]
+    if "source_review_plan" in report.get("execution", {}):
+        plan = report["execution"]["source_review_plan"]
+        lines[6:6] = [
+            f"Approved source plan: {plan['candidate_count']} candidates · "
+            f"{plan['total_selected_bytes']} selected source bytes · {plan['planned_prompt_bytes']} planned prompt bytes",
+            f"Source review plan seal: `{plan['plan_hmac_sha256']}` (coverage NOT_ATTESTED)", "",
+        ]
     lines.extend(f"| {status} | {count} |" for status, count in counts["finding_statuses"].items())
     lines.extend(["", "## Participant results", "", "| State | Count |", "| --- | ---: |"])
     lines.extend(f"| {state} | {count} |" for state, count in counts["participant_states"].items())
