@@ -62,6 +62,22 @@ magi-sec assessment-status --run-dir "$HOME/magi-private/runs/demo-round-01"
 상태 요약은 역할별 결과 상태, 미완료 후보, 입력 경고 및 중단 이유를
 보여줍니다. 완료는 취약점 확정이나 안전 인증이 아닙니다.
 
+저장된 호스팅 보고서의 `hosted_review`에서 실제 선택한 미완료 후보
+(`selected_incomplete_candidates`)와 Light 등의 모드에서 선택하지 않은
+후보(`unselected_candidates`)를 구분할 수 있습니다. 기존 전체
+미완료 집계는 유지하므로, 선택하지 않은 후보를 실패나 자동 재시도
+대상으로 해석하지 마세요. 선택한 후보의 역할에는 어댑터 진입 유무와
+고정된 다음 확인 사항이 표시됩니다.
+
+체크포인트가 있는 보고서의 `checkpoint_state: REPORT_SNAPSHOT_ONLY`는
+보고서 생성 시점의 기록입니다. 실제 재개를 위해서는 원래 계획과
+동일한 옵션으로 `assessment-run --resume-checkpoint ... --dry-run`을
+실행합니다. `checkpoint.recovery.max_new_session_attempts`와 역할별 남은
+횟수, 이미 완료한 역할, 이전 호출 결과가 불확실한 역할을 검토하세요.
+완료된 역할은 재사용하고 소진된 역할은 다시 호출하지 않습니다.
+새로운 전송·비용 동의와 정확한 체크포인트 봉인 등 기존 승인 절차는
+그대로 적용됩니다. [재개 사용법](batch-review.md#resume-an-interrupted-review-optional)
+
 | 종료 코드 | 의미 |
 | --- | --- |
 | 0 | 준비/미리보기 또는 상태 검사 완료, 경고 없음 (안전 판정 아님) |

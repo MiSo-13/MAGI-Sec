@@ -179,6 +179,12 @@ magi-sec assessment-run \
   위 명령의 `--dry-run`을 `--allow-provider-transfer`로 변경하고
   개인 디렉터리에 JSON 결과를 저장합니다. 세션 제한은 금액 제한이
   아닙니다. 실제 모델 호환성은 아직 검증해야 합니다.
+- 중단된 자동 리뷰: 저장한 보고서의 `assessment-status --report`에서
+  선택하지 않은 후보와 실제 미완료 역할을 구분합니다. 원래 체크포인트가
+  있다면 [동일한 계획으로 재개 미리보기](batch-review.md#resume-an-interrupted-review-optional)를
+  실행해 `checkpoint.recovery`의 추가 어댑터 시도 상한과 남은 횟수를
+  확인합니다. 완료 역할은 재호출하지 않으며, 실제 재개에는 별도 승인과
+  현재 봉인이 필요합니다.
 - 개발자 작업 목록: 원래 준비 디렉터리와 봉인된 JSON 결과를 사용하여
   [assessment-handoff](assessment-handoff.ko.md)로 검토 우선순위·미완료 역할·근거 참조·조건부 수정 안내를 생성합니다. 자동 수정·스캔·외부 전송은 하지 않습니다.
 - 재검증: 동일한 평가 ID·소스 ID·승인 범위·HMAC 키로 새

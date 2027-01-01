@@ -123,7 +123,11 @@ magi-sec assessment-status --run-dir /approved/private/round-01 \
 Status is offline and does not dispatch reviews. It verifies the prepared
 inventory and matching report when provided; otherwise it examines the
 manual workspace. It lists incomplete candidate IDs/role states, source
-warnings, stop reason, and the next step. Do not use manual status to
+warnings, stop reason, and the next step. For hosted reports, inspect
+`hosted_review` and candidate selection labels before deciding which incomplete
+roles need attention. An old report is not a current checkpoint; use the
+matching resume dry-run and its `checkpoint.recovery` attempt inventory.
+Do not use manual status to
 infer completeness of hosted reviews that exist only in a separate report.
 Do not automatically redo completed reviews, overwrite outputs, or merge
 votes from different reports. Retain separate reports for separate scopes

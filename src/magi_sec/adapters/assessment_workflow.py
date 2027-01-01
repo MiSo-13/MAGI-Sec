@@ -9,6 +9,7 @@ from magi_sec.application.detector_identity import DetectorInputError
 from magi_sec.domain.models import AssessmentState, ParticipantRole
 
 from .assessment_compare import load_snapshot, match_prepared_snapshot, participant_metadata
+from .assessment_recovery import hosted_recovery_status
 from .assessment_workspace import PreparedAssessment, collect_assessment, load_prepared_assessment
 from .source_review_plan import GUIDED_PLAN_SCHEMA, RELATION_PLAN_SCHEMA
 
@@ -97,6 +98,8 @@ def inspect_assessment(run_dir: Path, key: bytes, *, report_path: Path | None = 
                 or relation_warnings != relation_meta.get("has_warnings")
                 or (relation_warnings and not report["has_warnings"])):
             raise DetectorInputError("inconsistent relation plan warnings")
+    hosted_review, recovery_actions = (hosted_recovery_status(report, execution)
+                                       if execution is not None else (None, {}))
     counts: Counter = Counter()
     pending = []
     for finding in report["findings"]:
@@ -104,8 +107,15 @@ def inspect_assessment(run_dir: Path, key: bytes, *, report_path: Path | None = 
         roles = [{"role": p["role"], "state": p["state"]}
                  for p in finding["participants"] if p["state"] != AssessmentState.COMPLETED.value]
         if roles:
+            recovery = recovery_actions.get(finding["candidate_id"])
+            if recovery is not None and recovery["selection"] == "SELECTED":
+                for role in roles:
+                    role.update(recovery["roles"][role["role"]])
             pending.append({"candidate_id": finding["candidate_id"], "source_id": finding["source_id"],
-                            "incomplete_roles": roles})
+                            "incomplete_roles": roles,
+                            **({"selection": recovery["selection"]} if recovery is not None else {}),
+                            **({"next_action": recovery["next_action"]}
+                               if recovery is not None and "next_action" in recovery else {})})
     source_warnings = any(source["state"] != "IMPORTED" for source in report["sources"])
     if source_warnings:
         next_action = "REVIEW_INPUT_WARNINGS"
@@ -130,6 +140,7 @@ def inspect_assessment(run_dir: Path, key: bytes, *, report_path: Path | None = 
         "participant_states": {state.value: counts[state.value] for state in AssessmentState},
         "finding_statuses": dict(sorted(Counter(f["status"] for f in report["findings"]).items())),
         "pending_candidates": pending, "hosted_stop_reason": stop_reason,
+        **({"hosted_review": hosted_review} if hosted_review is not None else {}),
         **({"relation_plan_warnings": relation_warnings,
             "relation_warning_candidates": relation_warning_candidates} if relation_plan else {}),
         "has_warnings": bool(report["has_warnings"] or source_warnings or pending or interrupted),

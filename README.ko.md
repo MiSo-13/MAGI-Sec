@@ -200,7 +200,7 @@ magi-sec assessment-run --run-dir runs/synthetic-assessment --all-candidates \
 
 **소스 후보 탐지 품질 평가:** `source-benchmark-prepare`로 Spring/Django의 인증·객체 권한·개인 다운로드 캐시 정책에 대한 고정 양성/음성 소스 12개를 준비하고, `source-benchmark-evaluate`로 후보 발견의 정밀도·재현율·오탐·미탐·미해결·중복을 오프라인 비교합니다. [사용법 및 범위](docs/source-benchmark.ko.md) (합성 정적 레이블이며 실제 AI 정확도나 운영 환경 검증을 의미하지 않습니다.)
 
-**중단 후 이어가기:** `assessment-run --checkpoint-dir`으로 역할별 완료 판정을 비공개 저장하고, `--resume-checkpoint --dry-run`으로 남은 역할을 확인한 뒤 상태 봉인을 승인해 재개할 수 있습니다. 완료 역할은 다시 호출하지 않으며 원본 응답·소스 코드를 저장하지 않습니다. [재개 사용법](docs/batch-review.md#resume-an-interrupted-review-optional)
+**중단 후 이어가기:** `assessment-run --checkpoint-dir`으로 역할별 완료 판정을 비공개 저장하고, `--resume-checkpoint --dry-run`으로 남은 역할을 확인한 뒤 상태 봉인을 승인해 재개할 수 있습니다. 미리보기의 `checkpoint.recovery`는 추가 어댑터 시도 상한, 역할별 남은 횟수 및 중단 원인별 확인 사항을 표시합니다. 완료 역할은 다시 호출하지 않고 시도 한도를 소진한 역할은 제외합니다. `assessment-status --report`는 선택하지 않은 후보와 실제 미완료 후보를 구분합니다. 원본 응답·소스 코드를 체크포인트에 저장하지 않습니다. [재개 사용법](docs/batch-review.md#resume-an-interrupted-review-optional)
 
 ## 로컬 보안 검증 및 평가 벤치마크
 
