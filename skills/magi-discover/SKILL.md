@@ -13,6 +13,11 @@ not a sandbox or an authority to expand access.
 1. Obtain an operator-approved project root, exact source scope, maximum file
    count and size/line limits, and any additional exclusions. If authorization
    or limits are absent, ask and stop.
+   For an explicitly requested discovery quality benchmark, use a fixed
+   `source-benchmark-prepare` context and a fresh independent discovery session.
+   Do not read the answer registry, prior benchmark scores or other reviewers'
+   outputs. The operator evaluates the candidate file offline with
+   `source-benchmark-evaluate`; fixture scores are not vulnerability proof.
    If the operator requests Light or Deep, use the corresponding
    `--mode light` or `--mode deep` preset when preparing the approved
    source context outside the isolated session. Profiles are default

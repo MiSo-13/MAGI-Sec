@@ -18,6 +18,11 @@ a distinct scope and runtime-bound manifest. The optional [Spring API corpus](sp
 uses real MockMvc and Spring Security with a source and dependency-lock-bound
 manifest. Actual hosted AI and broader scanner acceptance remain separate gates.
 
+To evaluate the earlier **source candidate discovery** stage, rather than
+verdicts on an existing candidate, use the separate
+[fixed source-discovery benchmark](source-benchmark.ko.md). Its static labels
+and offline proposal scores never grant validated runtime evidence.
+
 ## Corpus and oracle
 
 The public corpus has 12 cases: one deliberately deficient implementation and
