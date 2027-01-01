@@ -561,6 +561,14 @@ def render_assessment_markdown(report: dict) -> str:
             f"Stop: {execution['stop_reason']}",
             "",
         ]
+    if "checkpoint" in report.get("execution", {}):
+        checkpoint = execution["checkpoint"]
+        lines[6:6] = [
+            f"Checkpoint: {checkpoint['completed_roles']} completed · {checkpoint['reused_roles']} reused · "
+            f"{checkpoint['retryable_roles']} retryable · {checkpoint['exhausted_roles']} exhausted · "
+            f"{checkpoint['in_flight_roles']} in-flight · {checkpoint['total_attempts']} total attempts",
+            f"Checkpoint seal: `{checkpoint['checkpoint_hmac_sha256']}`", "",
+        ]
     if "review_profile" in report.get("execution", {}):
         lines[6:6] = [
             f"Review profile: {execution['review_profile']} · {execution['selection_strategy']} · "

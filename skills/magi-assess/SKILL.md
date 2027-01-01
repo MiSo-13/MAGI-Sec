@@ -42,6 +42,13 @@ permission to execute security tools.
    sealed source plan are used, require their exact approved fingerprint.
    Only then invoke `assessment-run --allow-provider-transfer`; use
    `--approved-profile` when the operator wants to pin the reviewed profile.
+   Offer `--checkpoint-dir` for a new private local checkpoint outside the
+   assessment and assessed repository. For an interrupted checkpoint, show
+   `--resume-checkpoint --dry-run` with identical plan settings and explain
+   remaining, in-flight and exhausted roles and possible repeated charges.
+   Obtain explicit fresh transfer consent and the exact `--approved-checkpoint`
+   seal (and all source/profile approvals) before live resume. Never edit,
+   roll back, combine, or automatically retry checkpoint state.
    For manual review, arrange three genuinely independent fresh sessions for
    each selected candidate with `magi-review`, separate roles/run IDs and no
    peer outputs. Do not impersonate all three roles in this coordinator

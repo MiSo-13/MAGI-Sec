@@ -72,6 +72,7 @@ class SessionSummary:
     state: AssessmentState
     diagnostic: str | None
     dispatched: bool = False
+    reused: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,11 +81,25 @@ class ExecutionReport:
     sessions: tuple[SessionSummary, ...]
 
 
+class ReviewCheckpoint(Protocol):
+    """Trusted local lifecycle hooks; failures must abort before more dispatch."""
+
+    def reuse(self, request: ReviewRequest, role: ParticipantRole,
+              config: ParticipantConfig) -> ParticipantAssessment | None: ...
+
+    def can_dispatch(self, request: ReviewRequest, role: ParticipantRole) -> bool: ...
+
+    def begin(self, request: ReviewRequest, role: ParticipantRole, run_id: str) -> None: ...
+
+    def finish(self, request: ReviewRequest, assessment: ParticipantAssessment) -> None: ...
+
+
 def run_independent_review(
     request: ReviewRequest,
     configs: Mapping[ParticipantRole, ParticipantConfig],
     adapters: Mapping[Client, ParticipantAdapter],
     *, stop: Callable[[], SessionResult | None] | None = None,
+    checkpoint: ReviewCheckpoint | None = None,
 ) -> ExecutionReport:
     """Invoke exactly one session per configured role; never share verdicts.
 
@@ -105,6 +120,15 @@ def run_independent_review(
     summaries: list[SessionSummary] = []
     for role in ParticipantRole:
         config = configs[role]
+        if checkpoint is not None:
+            reused = checkpoint.reuse(request, role, config)
+            if reused is not None:
+                assessments.append(reused)
+                summaries.append(SessionSummary(
+                    role, reused.run_id, config.client, config.model, None,
+                    AssessmentState.COMPLETED, None, reused=True,
+                ))
+                continue
         run_id = f"{role.value}-{uuid4().hex}"
         adapter = adapters.get(config.client)
         dispatched = False
@@ -113,9 +137,13 @@ def run_independent_review(
             result = SessionResult(AssessmentState.CANCELLED, diagnostic="cancelled_before_launch")
         elif stopped is not None:
             result = stopped
+        elif checkpoint is not None and not checkpoint.can_dispatch(request, role):
+            result = SessionResult(AssessmentState.UNAVAILABLE, diagnostic="checkpoint_attempt_limit")
         elif adapter is None:
             result = SessionResult(AssessmentState.UNAVAILABLE, diagnostic="client_unavailable")
         else:
+            if checkpoint is not None:
+                checkpoint.begin(request, role, run_id)
             try:
                 dispatched = True
                 result = adapter.run(request, role, run_id, config)
@@ -149,6 +177,8 @@ def run_independent_review(
                 rationale="Participant session did not return a valid verdict.",
                 provider=config.client.value,
             ))
+        if checkpoint is not None and dispatched:
+            checkpoint.finish(request, assessments[-1])
         summaries.append(SessionSummary(
             role, run_id, config.client, config.model, result.client_version, state, diagnostic, dispatched,
         ))

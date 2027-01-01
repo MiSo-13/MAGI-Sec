@@ -104,3 +104,10 @@ mandatory base prompt reservation, deterministic residual budget allocation
 and sealed warning metadata. Prior v1 plans remain compatible. Candidate
 recall and monetary/token usage, direct approved graph query integration
 and real mixed-client acceptance remain independent release gates.
+
+[Explicit hosted checkpoints](batch-review.md#resume-an-interrupted-review-optional)
+preserve normalized role results, skip completed sessions, and expose
+bounded failed/in-flight retries under exact resume approval. This reduces
+avoidable repeated inference after interruption; provider usage, distributed
+durability, rollback prevention, cross-round caching and real mixed-provider
+acceptance are still separate gates.

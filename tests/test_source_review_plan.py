@@ -554,3 +554,34 @@ class SourceReviewPlanTests(unittest.TestCase):
         self.assertIn(SECOND, raw)
         for forbidden in (self.first_related, self.second_related, self.transitive, "RELATED-LINE"):
             self.assertNotIn(forbidden, raw)
+
+    def test_checkpoint_binds_relation_plan_and_preserves_source_approval(self):
+        self.graph_fixture()
+        code, out, err = self.invoke(self.graph_args("--relation-depth", "2"))
+        self.assertEqual(code, 0, err)
+        plan = json.loads(out)
+        path = self.root / "checkpoint"
+        with self.factory() as factory:
+            code, out, err = self.invoke(self.run_args() + ["--checkpoint-dir", str(path),
+                "--allow-provider-transfer", "--approved-context-plan", plan["plan_hmac_sha256"]])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(len(self.calls), 6)
+            self.assertNotIn("FIRST-TARGET", (path / "state.json").read_text())
+            factory.reset_mock()
+            resume = self.run_args() + ["--resume-checkpoint", str(path)]
+            code, out, err = self.invoke(resume + ["--dry-run"])
+            self.assertEqual(code, 0, err)
+            checkpoint = json.loads(out)["checkpoint"]
+            approve = ["--allow-provider-transfer", "--approved-checkpoint",
+                       checkpoint["checkpoint_hmac_sha256"]]
+            self.assertEqual(self.invoke(resume + approve)[0], 2)
+            code, out, err = self.invoke(resume + approve + ["--approved-context-plan", plan["plan_hmac_sha256"]])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(json.loads(out)["execution"]["checkpoint"]["reused_roles"], 6)
+            self.assertEqual(len(self.calls), 6)
+            self.plan_path = self.root / "different-plan.json"
+            code, out, err = self.invoke(self.graph_args("--relation-depth", "1"))
+            self.assertEqual(code, 3, err)
+            self.assertNotEqual(json.loads(out)["plan_hmac_sha256"], plan["plan_hmac_sha256"])
+            self.assertEqual(self.invoke(self.run_args() + ["--resume-checkpoint", str(path), "--dry-run"])[0], 2)
+            factory.assert_not_called()

@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from collections import Counter
+from contextlib import nullcontext
+from pathlib import Path
 
 from magi_sec.application.detector_identity import DetectorInputError
 from magi_sec.application.execution import Client, ParticipantConfig
 from magi_sec.application.review_profiles import PROFILES
 from magi_sec.domain.models import ParticipantRole
 
+from .assessment_checkpoint import AssessmentCheckpoint
 from .assessment_workspace import PreparedAssessment, build_assessment_report, seal_assessment_report
 from .hosted_batch import (
     BatchPlan, DEFAULT_MAX_SESSIONS, DEFAULT_MAX_SECONDS, MAX_SESSIONS, MAX_SECONDS,
@@ -94,6 +97,8 @@ def run_batch(
     source_plan: SourceReviewPlan | None = None, approved_context_plan: str | None = None,
     review_profile: str | None = None, selection_strategy: str | None = None,
     custom_profile: ProfileReference | None = None,
+    checkpoint_dir: Path | None = None, resume_checkpoint: bool = False,
+    approved_checkpoint: str | None = None,
 ) -> dict:
     """Run selected requests sequentially, without retries or peer verdicts."""
     _validate_profile(review_profile, selection_strategy, custom_profile)
@@ -121,22 +126,36 @@ def run_batch(
         adapter = LocalCLIAdapter(client, **kwargs)
         return SourceReviewAdapter(adapter, bindings) if bindings else adapter
 
-    batch = HostedBatch(
-        tuple(request for _, request in prepared.requests), plan, configs, executables,
-        allow_provider_transfer=allow_provider_transfer, adapter_factory=factory,
+    if allow_provider_transfer is not True:
+        raise DetectorInputError("hosted assessment requires explicit provider transfer consent")
+    if checkpoint_dir is None and (resume_checkpoint or approved_checkpoint is not None):
+        raise DetectorInputError("checkpoint resume requires a checkpoint directory")
+    preview = preview_batch(
+        prepared, plan, configs, source_review=source_review, source_plan=source_plan,
+        review_profile=review_profile, selection_strategy=selection_strategy, custom_profile=custom_profile,
     )
-    report = build_assessment_report(prepared, key, batch.review)
-    if source_plan is not None and source_plan.relation_warnings:
-        report["has_warnings"] = True
-    if bindings:
-        for finding in report["findings"]:
-            binding = bindings.get(finding["candidate_id"])
-            if binding is not None:
-                finding["execution"]["source_context_hmac_sha256"] = binding.context.context_hmac_sha256
-    report["execution"] = {
-        **preview_batch(prepared, plan, configs, source_review=source_review, source_plan=source_plan,
-                        review_profile=review_profile, selection_strategy=selection_strategy,
-                        custom_profile=custom_profile),
-        **batch.summary(),
-    }
-    return seal_assessment_report(report, key)
+    requests = tuple(request for _, request in prepared.requests)
+    checkpoint = (AssessmentCheckpoint(checkpoint_dir, key, preview, requests, executables)
+                  if checkpoint_dir is not None else None)
+    with (checkpoint.open(resume=resume_checkpoint, dry_run=False, approved=approved_checkpoint)
+          if checkpoint is not None else nullcontext()):
+        reused = checkpoint.summary()["completed_roles"] if checkpoint is not None else 0
+        batch = HostedBatch(
+            requests, plan, configs, executables,
+            allow_provider_transfer=allow_provider_transfer, adapter_factory=factory,
+            checkpoint=checkpoint,
+        )
+        report = build_assessment_report(prepared, key, batch.review)
+        if source_plan is not None and source_plan.relation_warnings:
+            report["has_warnings"] = True
+        if bindings:
+            for finding in report["findings"]:
+                binding = bindings.get(finding["candidate_id"])
+                if binding is not None:
+                    finding["execution"]["source_context_hmac_sha256"] = binding.context.context_hmac_sha256
+        report["execution"] = {
+            **preview, **batch.summary(),
+            **({"checkpoint": {**checkpoint.summary(), "reused_roles": reused}}
+               if checkpoint is not None else {}),
+        }
+        return seal_assessment_report(report, key)
