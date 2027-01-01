@@ -88,3 +88,12 @@ anchored assessment's selected bytes to trusted local Git HEAD. Scope-wide
 revision provenance, dependency-aware expansion, safe policy-integrated
 revision enforcement, repeated-review caching and real usage measurement
 remain open. Earlier votes are not carried forward by this workflow.
+
+[Bounded graph relationship hints](source-relations.ko.md) now extend
+verified incremental contexts using an operator-supplied coordinate graph
+for caller/callee/import/reference hints. Light/Deep and explicit range
+limits constrain expansion without sacrificing the original diff slices.
+The existing discovery and single-candidate three-role review bindings can
+use the resulting sealed context. Actual CodeGraph query compatibility,
+relation expansion in batch source-review plans, measured provider
+token/cost and candidate recall remain separate gates.

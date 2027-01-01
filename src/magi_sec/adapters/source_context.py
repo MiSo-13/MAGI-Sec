@@ -33,6 +33,10 @@ MAX_SOURCE_BYTES = 32 * 1024
 _DIGEST = re.compile(r"[0-9a-f]{64}")
 
 
+class ContextBudgetError(DetectorInputError):
+    """Selected source ranges exceed a context size limit."""
+
+
 @dataclass(frozen=True, order=True, slots=True)
 class LineRange:
     path: str
@@ -173,7 +177,7 @@ def _merged(ranges: tuple[LineRange, ...]) -> tuple[LineRange, ...]:
         else:
             merged.append(item)
     if sum(item.end_line - item.start_line + 1 for item in merged) > MAX_LINES:
-        raise DetectorInputError("source context line limit exceeded")
+        raise ContextBudgetError("source context line limit exceeded")
     return tuple(merged)
 
 
@@ -204,7 +208,7 @@ def _context_from_verified_files(
             selected = b"".join(lines[item.start_line - 1:item.end_line])
             used += len(selected)
             if used > max_bytes:
-                raise DetectorInputError("source context byte budget exceeded")
+                raise ContextBudgetError("source context byte budget exceeded")
             slices.append(ContextSlice(path, item.start_line, item.end_line, selected.decode("utf-8")))
     complete = allow_complete_selection and all(file.line_count == 0 or by_file.get(file.path) == [
         LineRange(file.path, 1, file.line_count)] for file in snapshot.files)
@@ -215,7 +219,7 @@ def _context_from_verified_files(
     context = SourceContext(snapshot.scope_id, snapshot.snapshot_hmac_sha256, len(snapshot.files),
                             snapshot.total_bytes, complete, tuple(slices), _seal(body, key))
     if len(encode_context(context)) > MAX_INPUT_BYTES:
-        raise DetectorInputError("source context document size limit exceeded")
+        raise ContextBudgetError("source context document size limit exceeded")
     return context
 
 

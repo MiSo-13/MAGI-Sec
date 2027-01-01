@@ -16,6 +16,8 @@ MAGI-Sec은 개인 개발자와 기업 보안팀 모두 사용하도록 설계�
 | 세션당 시간 상한 | 60초 | 180초 |
 | 소스 컨텍스트 생성 상한 | 8 KiB | 32 KiB |
 | Git 변경 줄 주변 기본 문맥 | 양쪽 2줄 | 양쪽 10줄 |
+| 선택적 관계 탐색 기본 깊이 | 1 hop | 2 hop |
+| 선택적 추가 관계 범위 수 | 8 | 24 |
 | 후보별 소스 리뷰 계획 주변 기본 문맥 | 양쪽 4줄 | 양쪽 16줄 |
 | 소스 리뷰 계획 전체 프롬프트 예산 | 96 KiB | 1 MiB |
 
@@ -123,3 +125,9 @@ magi-sec assessment-run --run-dir runs/assessment --mode light \
 Deep도 증거 유효성·대상 커밋 일치·무취약성을 보장하지 않습니다.
 기업 역시 좁은 변경 검토에 Light를 활용할 수 있고, 개인 역시 필요할 때
 Deep을 선택할 수 있습니다.
+
+선택적으로 `source-context --git-diff ... --relations ...`에 모드를
+지정하면 관계 깊이와 범위 수 기본값도 적용됩니다.
+`--relation-depth`, `--max-related-ranges`로 직접 조정할 수 있고,
+기존 바이트 예산 및 선택 승인 절차는 유지합니다.
+[관계 기반 증분 탐색](source-relations.ko.md)

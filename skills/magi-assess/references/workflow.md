@@ -148,3 +148,15 @@ not an attestation of the entire checkout or actual reviewer source access.
 No previous votes are applied automatically; changes to selection or evidence
 require a new independent evaluation. Do not install Git or launch scans
 as part of these commands.
+
+For approved incremental relationships, prepare a coordinate-only
+`magi-source-relations/1` input from an operator-approved current index or
+manually verified relationships. Use
+`source-context --git-diff PATCH --relations HINTS --mode light` with the
+same approved current snapshot, scope, root and fresh private output. The
+hint document must contain the exact current snapshot HMAC, declared origin,
+and only CALL/IMPORT/REFERENCE edges with exact relative path/line-range
+endpoints. The existing relation selection is bounded and may omit related
+ranges; inspect warnings rather than treating them as complete coverage.
+Never execute/install tools automatically or use an index outside the
+approved snapshot. Without relationship data use ordinary Git diff context.
