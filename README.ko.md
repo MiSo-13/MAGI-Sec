@@ -184,6 +184,8 @@ magi-sec assessment-run --run-dir runs/synthetic-assessment --all-candidates \
 
 전송 검토 후 `--dry-run` 대신 `--allow-provider-transfer`를 지정하면 독립 세션을 실행하고 통합 보고서를 출력합니다. 전체 대신 `--candidate 후보ID`를 반복해 선택할 수 있습니다. 세션 수와 전체 실행 시간을 제한하지만 API 요청 수나 요금 한도를 보장하지 않습니다. Linux 격리 환경 및 선택한 제공자의 API 인증이 필요하며 실제 호스티드 호환성은 아직 검증되지 않았습니다. [일괄 리뷰 가이드](docs/batch-review.md)
 
+**중단 후 이어가기:** `assessment-run --checkpoint-dir`으로 역할별 완료 판정을 비공개 저장하고, `--resume-checkpoint --dry-run`으로 남은 역할을 확인한 뒤 상태 봉인을 승인해 재개할 수 있습니다. 완료 역할은 다시 호출하지 않으며 원본 응답·소스 코드를 저장하지 않습니다. [재개 사용법](docs/batch-review.md#resume-an-interrupted-review-optional)
+
 ## 로컬 보안 검증 및 평가 벤치마크
 
 고정된 합성 API의 정책 위반 6개와 정상 대조군 6개를 각각 두 번 실행해

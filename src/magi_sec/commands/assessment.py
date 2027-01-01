@@ -22,6 +22,7 @@ from magi_sec.adapters.detector_import import TOOLS
 from magi_sec.adapters.assessment_compare import compare_assessments, render_comparison_markdown
 from magi_sec.adapters.assessment_sarif import export_assessment_sarif
 from magi_sec.adapters.assessment_policy import check_assessment_policy
+from magi_sec.adapters.assessment_checkpoint import AssessmentCheckpoint, check_location
 from magi_sec.adapters.assessment_batch import (
     DEFAULT_MAX_SESSIONS, DEFAULT_MAX_SECONDS, plan_batch, preview_batch, run_batch,
 )
@@ -316,9 +317,22 @@ def _assessment_run(args: argparse.Namespace) -> int:
                 raise DetectorInputError("source context requires one explicit --candidate")
             target, = parse_range_args([args.source_location])
             source_review = bind_source_review(prepared, plan, key, read_document(args.source_context), target)
+        checkpoint_path = args.resume_checkpoint or args.checkpoint_dir
+        resume = args.resume_checkpoint is not None
+        if args.approved_checkpoint is not None and (not resume or args.dry_run):
+            raise DetectorInputError("checkpoint approval applies only to live resume")
+        if checkpoint_path is not None:
+            check_location(checkpoint_path, args.run_dir, resume=resume)
+        executables = client_executables(args)
         if args.dry_run:
             output = preview_batch(prepared, plan, settings.configs, source_review=source_review, source_plan=source_plan,
                                    review_profile=settings.mode, selection_strategy=strategy, custom_profile=settings.profile_ref)
+            if checkpoint_path is not None:
+                checkpoint = AssessmentCheckpoint(
+                    checkpoint_path, key, output, tuple(request for _, request in prepared.requests), executables,
+                )
+                with checkpoint.open(resume=resume, dry_run=True):
+                    output["checkpoint"] = checkpoint.summary()
             sys.stdout.write(json.dumps(output, ensure_ascii=True, indent=2) + "\n")
             return 3 if source_plan is not None and source_plan.relation_warnings else 0
         print(f"magi-sec: reviewing {len(plan.candidate_ids)} selected candidates "
@@ -326,11 +340,13 @@ def _assessment_run(args: argparse.Namespace) -> int:
               file=sys.stderr)
         report = run_batch(
             prepared, key, plan, settings.configs,
-            client_executables(args),
+            executables,
             allow_provider_transfer=args.allow_provider_transfer,
             source_review=source_review, approved_context=args.approved_context,
             source_plan=source_plan, approved_context_plan=args.approved_context_plan,
             review_profile=settings.mode, selection_strategy=strategy, custom_profile=settings.profile_ref,
+            checkpoint_dir=checkpoint_path, resume_checkpoint=resume,
+            approved_checkpoint=args.approved_checkpoint,
         )
     except DetectorInputError as exc:
         print(f"magi-sec: {exc}", file=sys.stderr)
@@ -353,6 +369,10 @@ def register_run(subparsers: argparse._SubParsersAction) -> None:
     batch.add_argument("--source-location", help="Exact candidate path:start-end within the sealed source selection.")
     batch.add_argument("--approved-context", help="Exact source context seal from a dry run; required for live source transfer.")
     batch.add_argument("--approved-context-plan", help="Exact source review plan seal from the dry run.")
+    checkpoint = batch.add_mutually_exclusive_group()
+    checkpoint.add_argument("--checkpoint-dir", type=Path, help="New private local directory; save validated role results.")
+    checkpoint.add_argument("--resume-checkpoint", type=Path, help="Resume the exact sealed plan from a private checkpoint.")
+    batch.add_argument("--approved-checkpoint", help="Exact checkpoint seal from a resume dry run.")
     add_batch_options(batch, _assessment_run, DEFAULT_MAX_SESSIONS, source_plan=True, profiles=True)
     add_review_mode(batch)
     batch.add_argument("--approved-profile", help="Optional exact custom profile fingerprint from preview for a live run.")

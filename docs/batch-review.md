@@ -68,12 +68,79 @@ magi-sec assessment-run --run-dir runs/synthetic-assessment \
   A full three-role group is planned per selected candidate; nothing is
   silently truncated or added in response to model output.
 - Use `--format markdown` for an alternative output format **instead of**
-  a JSON live run. Running the command twice invokes the clients twice;
-  preview always returns JSON. The batch does not implement retries,
-  checkpoint/resume, or JSON-to-Markdown conversion without a new run.
+  a JSON live run. Without a checkpoint, running the command twice invokes
+  the clients twice; preview always returns JSON. Use the opt-in
+  [checkpoint workflow below](#resume-an-interrupted-review-optional) to
+  avoid repeating completed roles.
 - No existing manual verdict is read, mixed into the automatic consensus,
-  or overwritten. Each invocation is a distinct pass; it emits one aggregate
-  report to stdout and keeps the prepared bundle unchanged.
+  or overwritten. Each invocation emits one aggregate report to stdout and
+  keeps the prepared bundle unchanged. Without explicit checkpoint resume,
+  it is a distinct pass.
+
+## Resume an interrupted review (optional)
+
+Use a new private directory on an operator-controlled **local POSIX filesystem**
+outside the prepared bundle and assessed repository. Keep the same key,
+bundle, selection, profile, role/client/model settings, binary options,
+budgets, and any sealed source plan/context. For example:
+
+```bash
+umask 077
+magi-sec assessment-run --run-dir runs/synthetic-assessment \
+  --all-candidates --client codex --auditor claude \
+  --checkpoint-dir runs/hosted-checkpoint --dry-run
+# After transfer approval (dry run does not create the directory):
+magi-sec assessment-run --run-dir runs/synthetic-assessment \
+  --all-candidates --client codex --auditor claude \
+  --checkpoint-dir runs/hosted-checkpoint --allow-provider-transfer \
+  > runs/hosted-first.json
+
+# Inspect the exact checkpoint; no provider calls, including in-flight roles:
+magi-sec assessment-run --run-dir runs/synthetic-assessment \
+  --all-candidates --client codex --auditor claude \
+  --resume-checkpoint runs/hosted-checkpoint --dry-run
+# Copy checkpoint.checkpoint_hmac_sha256 from the resume preview:
+magi-sec assessment-run --run-dir runs/synthetic-assessment \
+  --all-candidates --client codex --auditor claude \
+  --resume-checkpoint runs/hosted-checkpoint \
+  --approved-checkpoint "$APPROVED_CHECKPOINT" --allow-provider-transfer \
+  > runs/hosted-resumed.json
+```
+
+- Only completed, validated verdicts (including abstentions) are reused.
+  Pending/failed/in-flight roles receive fresh independent session IDs.
+  Failed sessions do not vote. The exact checkpoint state seal and fresh
+  transfer consent are required for every live resume; source-context,
+  source-plan and applicable profile approvals still apply.
+- The original plan's `planned_sessions` does not change. The preview's
+  `checkpoint.retryable_roles` is the maximum new session attempts for this
+  invocation; `completed_roles`, `remaining_roles`, `exhausted_roles`,
+  `in_flight_roles` and `total_attempts` show cumulative progress. An
+  invocation attempts each eligible role at most once, with at most three
+  attempts per role across that checkpoint. No automatic retries, and no
+  provider initialization when no role can be dispatched.
+- The checkpoint binds the verified assessment, policy and exact requested
+  execution configuration, including approved source context/plan seals.
+  Changing these requires a new checkpoint; votes are not transferred across
+  assessments or rounds. It does not attest actual installed provider
+  executable contents, resolved model versions or credentials.
+- Private files retain normalized verdict enums, existing evidence IDs,
+  harness-generated session IDs, states and attempt counts; no raw response,
+  rationale, source slices, credentials or HMAC key. State is authenticated,
+  written by atomic replacement and fsynced before and after each dispatch.
+  A nonblocking local lock rejects concurrent execution/resume. Do not publish,
+  copy over, edit or roll back these files. HMAC detects tampering without the
+  key, not rollback to an earlier authentic state.
+- A crash during or immediately after a provider call may leave an
+  `IN_FLIGHT` role even if the remote provider already billed it. Resume may
+  call it again after approval; remote exactly-once execution is not promised.
+  Attempts are counted before adapter entry. All failed/in-flight attempts may
+  already have incurred cost. These limits are local session limits, not a
+  token or monetary cap. Each explicit invocation has a fresh time budget.
+- A fully completed checkpoint can regenerate JSON or Markdown without calling
+  providers, with fresh approval of that exact state. Reports retain the normal
+  coverage/evidence caveats. Use a fresh output filename to preserve earlier
+  reports. Delete the entire checkpoint manually only when no longer needed.
 
 ## Optional source context for one candidate
 
@@ -98,8 +165,8 @@ A context seal is recorded without code, and does not establish evidence validat
 | `--timeout` | 120 | 1–300 seconds per inference subprocess |
 
 The selected candidate count times three must fit the session limit before
-any client is constructed. The batch uses one sequential session per role,
-never retries, and uses a shared monotonic deadline for capability probes
+any client is constructed. Each invocation uses at most one sequential session per role,
+never automatically retries, and uses a shared monotonic deadline for capability probes
 and inference subprocesses. Each subprocess timeout is clipped to the
 remaining batch budget; subsequent roles/candidates are not dispatched once
 the deadline is exhausted. Offline preparation/verification and final output

@@ -8,7 +8,7 @@ import time
 
 from magi_sec.application.detector_identity import DetectorInputError
 from magi_sec.application.execution import (
-    Client, ParticipantAdapter, ParticipantConfig, SessionResult, run_independent_review,
+    Client, ParticipantAdapter, ParticipantConfig, ReviewCheckpoint, SessionResult, run_independent_review,
 )
 from magi_sec.application.review import ReviewRequest, collect_review
 from magi_sec.domain.models import AssessmentState, ConsensusDecision, ParticipantRole
@@ -119,6 +119,7 @@ class HostedBatch:
         self, requests: Sequence[ReviewRequest], plan: BatchPlan,
         configs: Mapping[ParticipantRole, ParticipantConfig], executables: Mapping[Client, str | None],
         *, allow_provider_transfer: bool, adapter_factory: Callable[..., ParticipantAdapter],
+        checkpoint: ReviewCheckpoint | None = None,
     ) -> None:
         if allow_provider_transfer is not True:
             raise DetectorInputError("hosted assessment requires explicit provider transfer consent")
@@ -128,15 +129,20 @@ class HostedBatch:
         self._selected = frozenset(plan.candidate_ids)
         self._visited: set[str] = set()
         self._configs = dict(configs)
+        self._checkpoint = checkpoint
         self._started = time.monotonic()
         self._deadline = self._started + plan.max_seconds
+        clients = {configs[role].client for request in requests
+                   if request.candidate.candidate_id in self._selected
+                   for role in ParticipantRole
+                   if checkpoint is None or checkpoint.can_dispatch(request, role)}
         self._adapters = {
             client: adapter_factory(
                 client, executable=executables.get(client), timeout=plan.session_timeout,
                 allow_provider_transfer=True, deadline=self._deadline,
             )
-            for client in {config.client for config in self._configs.values()}
-        } if self._selected else {}
+            for client in clients
+        }
         self._dispatched = 0
         self._stop_reason = "NONE"
 
@@ -155,7 +161,7 @@ class HostedBatch:
         self._visited.add(ident)
         if ident not in self._selected:
             return collect_review(request, {}), {}, {"selected": False, "sessions": []}
-        result = run_independent_review(request, self._configs, self._adapters, stop=self._stop)
+        result = run_independent_review(request, self._configs, self._adapters, stop=self._stop, checkpoint=self._checkpoint)
         sessions = []
         for session in result.sessions:
             self._dispatched += int(session.dispatched)
@@ -173,6 +179,7 @@ class HostedBatch:
                 "state": session.state.value,
                 "diagnostic": session.diagnostic,
                 "dispatched": session.dispatched,
+                **({"reused": session.reused} if self._checkpoint is not None else {}),
             })
         return result.decision, {}, {"selected": True, "sessions": sessions}
 

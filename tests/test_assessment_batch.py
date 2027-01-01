@@ -434,3 +434,133 @@ class BatchTests(unittest.TestCase):
             self.assertNotIn("custom_profile", plan)
             loader.assert_not_called()
             factory.assert_not_called()
+
+    def _checkpoint_args(self, *, resume=False):
+        return ["--candidate", self.ids[0], "--max-sessions", "3",
+                "--auditor", "claude",
+                "--resume-checkpoint" if resume else "--checkpoint-dir",
+                str(self.bundle.parent / "checkpoint")]
+
+    def test_checkpoint_resume_only_retries_noncompleted_role(self):
+        import stat
+        path = self.bundle.parent / "checkpoint"
+        args = self._checkpoint_args()
+        self.clients[Client.CLAUDE].behavior = lambda *a: SessionResult(AssessmentState.AUTH_FAILED)
+        with self.factory() as factory:
+            code, preview, err = self.invoke([*args, "--dry-run"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(preview["checkpoint"]["retryable_roles"], 3)
+            self.assertFalse(path.exists())
+            factory.assert_not_called()
+            code, first, err = self.invoke([*args, "--allow-provider-transfer"])
+            self.assertEqual(code, 3, err)
+            self.assertEqual(first["execution"]["checkpoint"]["completed_roles"], 2)
+            self.assertEqual(first["execution"]["checkpoint"]["total_attempts"], 3)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o700)
+            state = path / "state.json"
+            self.assertEqual(stat.S_IMODE(state.stat().st_mode), 0o600)
+            self.assertNotIn("PRIVATE-", state.read_text())
+            self.assertNotIn("FORGED-", state.read_text())
+            self.assertNotIn(KEY.hex(), state.read_text())
+            self.assertEqual(self.invoke([*args, "--allow-provider-transfer"])[0], 2)
+            self.clients[Client.CLAUDE].behavior = None
+            resume = self._checkpoint_args(resume=True)
+            code, preview, err = self.invoke([*resume, "--dry-run"])
+            self.assertEqual(code, 0, err)
+            seal = preview["checkpoint"]["checkpoint_hmac_sha256"]
+            self.assertEqual(preview["checkpoint"]["retryable_roles"], 1)
+            factory.reset_mock()
+            self.assertEqual(self.invoke([*resume, "--allow-provider-transfer"])[0], 2)
+            factory.assert_not_called()
+            code, second, err = self.invoke([*resume, "--allow-provider-transfer", "--approved-checkpoint", seal])
+            self.assertEqual(code, 3, err)
+            checkpoint = second["execution"]["checkpoint"]
+            self.assertEqual((checkpoint["completed_roles"], checkpoint["reused_roles"], checkpoint["total_attempts"]), (3, 2, 4))
+            self.assertEqual(second["execution"]["dispatched_sessions"], 1)
+            self.assertEqual(factory.call_count, 1)
+            self.assertEqual(factory.call_args.args[0], Client.CLAUDE)
+            self.assertEqual(len(self.clients[Client.CODEX].calls), 2)
+            self.assertEqual(len(self.clients[Client.CLAUDE].calls), 2)
+            self.assertNotEqual(self.clients[Client.CLAUDE].calls[0][2], self.clients[Client.CLAUDE].calls[1][2])
+            old, new = first["findings"][0]["participants"], second["findings"][0]["participants"]
+            self.assertEqual(old[:2], new[:2])
+            self.assertEqual(second["findings"][0]["votes"]["vulnerable"], 2)
+            factory.reset_mock()
+            self.assertEqual(self.invoke([*resume, "--allow-provider-transfer", "--approved-checkpoint", seal])[0], 2)
+            code, third, err = self.invoke([*resume, "--allow-provider-transfer", "--approved-checkpoint",
+                                           checkpoint["checkpoint_hmac_sha256"]])
+            self.assertEqual(code, 3, err)
+            self.assertEqual(third["execution"]["dispatched_sessions"], 0)
+            self.assertEqual(third["execution"]["checkpoint"]["reused_roles"], 3)
+            factory.assert_not_called()
+
+    def test_checkpoint_crash_in_flight_visible_and_retried_with_fresh_id(self):
+        def fail(request, role, run_id, config):
+            if role is ParticipantRole.VERIFIER:
+                raise SystemExit(99)
+        self.clients[Client.CODEX].behavior = fail
+        with self.factory():
+            with self.assertRaises(SystemExit):
+                self.invoke([*self._checkpoint_args(), "--allow-provider-transfer"])
+            resume = self._checkpoint_args(resume=True)
+            code, preview, err = self.invoke([*resume, "--dry-run"])
+            self.assertEqual(code, 0, err)
+            checkpoint = preview["checkpoint"]
+            self.assertEqual((checkpoint["completed_roles"], checkpoint["in_flight_roles"], checkpoint["total_attempts"]), (1, 1, 2))
+            self.clients[Client.CODEX].behavior = None
+            code, report, err = self.invoke([*resume, "--allow-provider-transfer", "--approved-checkpoint",
+                                            checkpoint["checkpoint_hmac_sha256"]])
+            self.assertEqual(code, 3, err)
+            self.assertEqual(report["execution"]["dispatched_sessions"], 2)
+            self.assertNotEqual(self.clients[Client.CODEX].calls[1][2], self.clients[Client.CODEX].calls[2][2])
+            self.assertEqual(report["execution"]["checkpoint"]["total_attempts"], 4)
+
+    def test_checkpoint_rejects_changed_plan_tampering_and_unapproved_paths(self):
+        with self.factory() as factory:
+            args = self._checkpoint_args()
+            self.assertEqual(self.invoke([*args, "--allow-provider-transfer"])[0], 3)
+            factory.reset_mock()
+            resume = self._checkpoint_args(resume=True)
+            for changes in (["--codex-model", "different"], ["--max-seconds", "50"],
+                            ["--codex-bin", "/tmp/different"], ["--auditor", "codex"]):
+                with self.subTest(changes=changes):
+                    self.assertEqual(self.invoke([*resume, *changes, "--dry-run"])[0], 2)
+            path = self.bundle.parent / "checkpoint"
+            link = self.bundle.parent / "link"
+            link.symlink_to(path, target_is_directory=True)
+            self.assertEqual(self.invoke([*resume[:-1], str(link), "--dry-run"])[0], 2)
+            self.assertEqual(self.invoke([*args[:-1], str(self.bundle / "checkpoint"), "--dry-run"])[0], 2)
+            state = path / "state.json"
+            doc = json.loads(state.read_text())
+            doc["entries"][self.ids[0]]["MAGI-01"]["verdict"] = "NOT_DETECTED"
+            state.write_text(json.dumps(doc))
+            self.assertEqual(self.invoke([*resume, "--dry-run"])[0], 2)
+            factory.assert_not_called()
+
+    def test_checkpoint_lock_and_attempt_cap(self):
+        import fcntl
+        self.clients[Client.CLAUDE].behavior = lambda *a: SessionResult(AssessmentState.INVALID)
+        with self.factory() as factory:
+            self.assertEqual(self.invoke([*self._checkpoint_args(), "--allow-provider-transfer"])[0], 3)
+            resume = self._checkpoint_args(resume=True)
+            path = self.bundle.parent / "checkpoint"
+            with (path / "lock").open("rb") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                factory.reset_mock()
+                self.assertEqual(self.invoke([*resume, "--dry-run"])[0], 2)
+                factory.assert_not_called()
+            for attempt in range(2):
+                code, preview, err = self.invoke([*resume, "--dry-run"])
+                self.assertEqual(code, 0, err)
+                self.assertEqual(self.invoke([*resume, "--allow-provider-transfer", "--approved-checkpoint",
+                                              preview["checkpoint"]["checkpoint_hmac_sha256"]])[0], 3)
+            code, preview, err = self.invoke([*resume, "--dry-run"])
+            self.assertEqual(code, 0, err)
+            checkpoint = preview["checkpoint"]
+            self.assertEqual((checkpoint["exhausted_roles"], checkpoint["retryable_roles"], checkpoint["total_attempts"]), (1, 0, 5))
+            factory.reset_mock()
+            code, report, err = self.invoke([*resume, "--allow-provider-transfer", "--approved-checkpoint",
+                                            checkpoint["checkpoint_hmac_sha256"]])
+            self.assertEqual(code, 3, err)
+            self.assertEqual(report["execution"]["dispatched_sessions"], 0)
+            factory.assert_not_called()

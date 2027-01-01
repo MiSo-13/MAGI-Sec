@@ -345,3 +345,18 @@ constructing any provider adapter. Selection warnings propagate to the
 sealed report, status inspection and existing policy gate independently of
 reviewer completion. Graph provenance, actual model cost and graph
 completeness remain unverified.
+
+### Explicit hosted assessment checkpoints
+
+An optional local POSIX checkpoint implements the trusted execution
+lifecycle hooks before dispatch and after verdict validation. Its HMAC
+binds the exact verified execution preview, requested executable settings
+and consensus policy. Only normalized completed verdict metadata is reusable;
+failure and in-flight markers never vote. Atomic private state replacement,
+fsync and a held nonblocking file lock prevent partial state publication and
+concurrent cooperative dispatch. Each resume revalidates inputs, requires an
+exact state seal plus all existing transfer approvals, and uses new run IDs
+for incomplete roles, with three attempts per role across a checkpoint.
+Peer votes and checkpoint content are never put in prompts. This is not a
+provider-side exactly-once guarantee, rollback protection, sandbox
+attestation or cross-round cache. See [hosted batch resume](batch-review.md#resume-an-interrupted-review-optional).
