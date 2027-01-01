@@ -14,7 +14,7 @@ from magi_sec.application.execution import Client, run_independent_review
 from magi_sec.application.report import render_execution_json, render_json
 from magi_sec.application.review import ReviewInputError, collect_review, parse_request
 from magi_sec.domain.models import AssessmentState, ParticipantRole
-from magi_sec.skill_install import SKILL_NAME, SKILLS, SkillInstallError, install_skill
+from magi_sec.skill_install import ALL_SKILLS, SKILL_NAME, SKILLS, SkillInstallError, install_skill
 
 from .common import participant_configs, add_binary_options, add_hosted_options, client_executables
 
@@ -114,7 +114,8 @@ def register_basic(subparsers: argparse._SubParsersAction) -> None:
     install.add_argument("--checkout", required=True, type=Path)
     install.add_argument("--project", required=True, type=Path)
     install.add_argument("--client", required=True, choices=("codex", "claude", "both"))
-    install.add_argument("--skill", choices=tuple(SKILLS), default=SKILL_NAME)
+    install.add_argument("--skill", choices=(*SKILLS, ALL_SKILLS), default=SKILL_NAME,
+                         help="Install one skill or explicitly select the full MAGI skill set.")
     install.set_defaults(handler=_install)
 
 

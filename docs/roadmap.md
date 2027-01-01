@@ -73,3 +73,11 @@ repeating CLI options. Profile selection does not replace the separate
 organization policy or execution authorization. The next usability gates
 remain simpler end-to-end setup, reviewed revision binding and actual
 client/scanner acceptance.
+
+The [assessment coordinator](assessment-coordinator.ko.md) combines offline
+preparation and review preview and adds explicit progress inspection across
+manual workspaces or matching saved reports. Shared mode/selection handling
+avoids separate defaults for preview and execution. The portable
+`magi-assess` skill guides these steps while leaving independent votes to
+individual reviewers. Real Codex/Claude acceptance, revised-source binding,
+automatic workflow resumption and measured costs remain open.

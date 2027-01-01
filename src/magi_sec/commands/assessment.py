@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 import json
 from pathlib import Path
 import sys
 
 from magi_sec.adapters.assessment_workspace import (
     PLAN_SCHEMA,
+    PreparedAssessment,
     prepare_assessment,
     prepare_assessment_document,
     collect_assessment,
@@ -20,9 +22,14 @@ from magi_sec.adapters.assessment_compare import compare_assessments, render_com
 from magi_sec.adapters.assessment_sarif import export_assessment_sarif
 from magi_sec.adapters.assessment_policy import check_assessment_policy
 from magi_sec.adapters.assessment_batch import (
-    DEFAULT_MAX_SESSIONS, DEFAULT_MAX_SECONDS, MAX_SESSIONS, plan_batch, preview_batch, run_batch,
+    DEFAULT_MAX_SESSIONS, DEFAULT_MAX_SECONDS, plan_batch, preview_batch, run_batch,
 )
 from magi_sec.adapters.assessment_metadata import load_reported_severities
+from magi_sec.adapters.assessment_workflow import assessment_start_summary, inspect_assessment
+from magi_sec.adapters.hosted_batch import BatchPlan, ReviewSelectionError, validate_batch_budget
+from magi_sec.adapters.review_profile_config import ProfileReference
+from magi_sec.application.execution import ParticipantConfig
+from magi_sec.adapters.source_review_plan import SourceReviewPlan
 from magi_sec.adapters.document_io import read_document
 from magi_sec.adapters.source_context import parse_range_args
 from magi_sec.adapters.source_review_context import bind_source_review
@@ -37,6 +44,7 @@ from .common import (
     add_batch_options,
     add_binary_options,
     add_hosted_options,
+    add_client_options,
     client_executables,
     evidence_key,
     add_review_mode,
@@ -47,41 +55,46 @@ from .common import (
 )
 
 
+def _prepare_from_args(args: argparse.Namespace, key: bytes) -> dict:
+    """Share the exact direct/multi-source input contract with the offline starter."""
+    direct_fields = (
+        "assessment_id", "round_id", "source_id", "max_candidates", "input", "scope",
+        "engine_version", "rules_version", "observed_at", "gitleaks_mode", "source_root",
+        "source_snapshot", "snapshot_root",
+    )
+    if args.plan is not None:
+        if any(getattr(args, field) is not None for field in direct_fields):
+            raise DetectorInputError("--plan cannot be combined with direct source options")
+        manifest = prepare_assessment(args.plan, args.output_dir, key)
+    else:
+        required = ("assessment_id", "round_id", "input", "scope", "engine_version", "rules_version")
+        missing = [f"--{field.replace('_', '-')}" for field in required if getattr(args, field) is None]
+        if missing:
+            raise DetectorInputError("direct preparation requires " + ", ".join(missing))
+        source = {
+            "source_id": args.source_id if args.source_id is not None else args.tool,
+            "tool": args.tool,
+            "input": args.input, "scope": args.scope,
+            "engine_version": args.engine_version, "rules_version": args.rules_version,
+        }
+        for field in ("observed_at", "gitleaks_mode", "source_root", "source_snapshot", "snapshot_root"):
+            if getattr(args, field) is not None:
+                source[field] = getattr(args, field)
+        plan = {
+            "schema_version": PLAN_SCHEMA,
+            "assessment_id": args.assessment_id, "round_id": args.round_id,
+            "sources": [source],
+        }
+        if args.max_candidates is not None:
+            plan["max_candidates"] = args.max_candidates
+        raw = json.dumps(plan, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
+        manifest = prepare_assessment_document(raw, Path.cwd(), args.output_dir, key)
+    return manifest
+
+
 def _assessment_prepare(args: argparse.Namespace) -> int:
     try:
-        key = evidence_key()
-        direct_fields = (
-            "assessment_id", "round_id", "source_id", "max_candidates", "input", "scope",
-            "engine_version", "rules_version", "observed_at", "gitleaks_mode", "source_root",
-            "source_snapshot", "snapshot_root",
-        )
-        if args.plan is not None:
-            if any(getattr(args, field) is not None for field in direct_fields):
-                raise DetectorInputError("--plan cannot be combined with direct source options")
-            manifest = prepare_assessment(args.plan, args.output_dir, key)
-        else:
-            required = ("assessment_id", "round_id", "input", "scope", "engine_version", "rules_version")
-            missing = [f"--{field.replace('_', '-')}" for field in required if getattr(args, field) is None]
-            if missing:
-                raise DetectorInputError("direct preparation requires " + ", ".join(missing))
-            source = {
-                "source_id": args.source_id if args.source_id is not None else args.tool,
-                "tool": args.tool,
-                "input": args.input, "scope": args.scope,
-                "engine_version": args.engine_version, "rules_version": args.rules_version,
-            }
-            for field in ("observed_at", "gitleaks_mode", "source_root", "source_snapshot", "snapshot_root"):
-                if getattr(args, field) is not None:
-                    source[field] = getattr(args, field)
-            plan = {
-                "schema_version": PLAN_SCHEMA,
-                "assessment_id": args.assessment_id, "round_id": args.round_id,
-                "sources": [source],
-            }
-            if args.max_candidates is not None:
-                plan["max_candidates"] = args.max_candidates
-            raw = json.dumps(plan, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
-            manifest = prepare_assessment_document(raw, Path.cwd(), args.output_dir, key)
+        manifest = _prepare_from_args(args, evidence_key())
     except DetectorInputError as exc:
         print(f"magi-sec: {exc}", file=sys.stderr)
         return 2
@@ -154,6 +167,100 @@ def _assessment_policy(args: argparse.Namespace) -> int:
     sys.stdout.write(json.dumps(summary, ensure_ascii=True, indent=2) + "\n")
     return 3 if summary["decision"] == "POLICY_BLOCKED" else 0
 
+@dataclass(frozen=True, slots=True)
+class _ReviewSettings:
+    mode: str | None
+    profile_ref: ProfileReference | None
+    configs: dict[ParticipantRole, ParticipantConfig]
+    selection: str
+    max_sessions: int
+    max_seconds: int
+    timeout: int
+
+
+def _review_settings(args: argparse.Namespace, key: bytes) -> _ReviewSettings:
+    custom = read_custom_profile(args)
+    mode = mode_name(args, custom)
+    profile_ref = custom.reference(key) if custom is not None else None
+    configs = participant_configs(args, custom)
+    max_sessions = mode_default(args, "max_sessions", "max_sessions", DEFAULT_MAX_SESSIONS, custom)
+    max_seconds = mode_default(args, "max_seconds", "max_seconds", DEFAULT_MAX_SECONDS, custom)
+    timeout = mode_default(args, "timeout", "session_timeout", 120, custom)
+    validate_batch_budget(max_sessions, max_seconds, timeout)
+    selection = custom.selection if custom is not None else (
+        "triage" if mode == "light" else "all" if mode == "deep" else "explicit"
+    )
+    return _ReviewSettings(mode, profile_ref, configs, selection, max_sessions, max_seconds, timeout)
+
+
+def _select_batch(
+    args: argparse.Namespace, prepared: PreparedAssessment, run_dir: Path,
+    settings: _ReviewSettings, source_plan: SourceReviewPlan | None = None,
+) -> tuple[BatchPlan, str]:
+    chosen = source_plan.candidate_ids if source_plan is not None else args.candidate
+    all_candidates = args.all_candidates
+    strategy = ("SEALED_SOURCE_PLAN" if source_plan is not None else
+                "EXPLICIT_CANDIDATES" if chosen else "ALL_CANDIDATES")
+    if not chosen and not all_candidates:
+        if settings.selection == "triage":
+            available = tuple(request.candidate.candidate_id for _, request in prepared.requests)
+            chosen = triage_candidates(
+                available, load_reported_severities(run_dir, prepared),
+                settings.max_sessions // len(ParticipantRole),
+            )
+            all_candidates = not available
+            strategy = "NATIVE_LABEL_TRIAGE"
+        elif settings.selection == "all":
+            all_candidates = True
+        else:
+            raise ReviewSelectionError("explicit selection requires --all-candidates, --candidate or --source-review-plan")
+    plan = plan_batch(
+        prepared, candidate_ids=chosen, all_candidates=all_candidates,
+        max_sessions=settings.max_sessions, max_seconds=settings.max_seconds, session_timeout=settings.timeout,
+    )
+    return plan, strategy
+
+
+def _assessment_start(args: argparse.Namespace) -> int:
+    """Prepare authorized local reports and preview; never execute a client or scanner."""
+    try:
+        key = evidence_key()
+        settings = _review_settings(args, key)  # fail invalid settings before creating the bundle
+        _prepare_from_args(args, key)
+        prepared = load_prepared_assessment(args.output_dir, key)
+        try:
+            plan, strategy = _select_batch(args, prepared, args.output_dir, settings)
+        except ReviewSelectionError as exc:
+            summary = assessment_start_summary(prepared, preview=None, selection_error=str(exc))
+        else:
+            preview = preview_batch(
+                prepared, plan, settings.configs, review_profile=settings.mode,
+                selection_strategy=strategy, custom_profile=settings.profile_ref,
+            )
+            summary = assessment_start_summary(prepared, preview=preview)
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError, ValueError):
+        print("magi-sec: invalid start input or unavailable assessment directory", file=sys.stderr)
+        return 2
+    sys.stdout.write(json.dumps(summary, ensure_ascii=True, indent=2) + "\n")
+    return 3 if summary["has_warnings"] else 0
+
+
+def _assessment_status(args: argparse.Namespace) -> int:
+    try:
+        summary = inspect_assessment(args.run_dir, evidence_key(), report_path=args.report)
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError, ValueError, TypeError, KeyError):
+        print("magi-sec: invalid or unavailable assessment status input", file=sys.stderr)
+        return 2
+    sys.stdout.write(json.dumps(summary, ensure_ascii=True, indent=2) + "\n")
+    return 3 if summary["has_warnings"] else 0
+
+
 def _assessment_run(args: argparse.Namespace) -> int:
     if not args.dry_run and not args.allow_provider_transfer:
         print("magi-sec: hosted assessment requires --allow-provider-transfer; "
@@ -161,11 +268,8 @@ def _assessment_run(args: argparse.Namespace) -> int:
         return 2
     try:
         key = evidence_key()
-        custom = read_custom_profile(args)
-        mode = mode_name(args, custom)
-        profile_ref = custom.reference(key) if custom is not None else None
-        check_profile_approval(args, profile_ref)
-        configs = participant_configs(args, custom)
+        settings = _review_settings(args, key)
+        check_profile_approval(args, settings.profile_ref)
         prepared = load_prepared_assessment(args.run_dir, key)
         source_plan = None
         if args.source_review_plan is not None:
@@ -175,35 +279,7 @@ def _assessment_run(args: argparse.Namespace) -> int:
         if ((source_plan is None and args.approved_context_plan is not None)
                 or (args.dry_run and args.approved_context_plan is not None)):
             raise DetectorInputError("source review plan approval applies only to a live plan run")
-        max_sessions = mode_default(args, "max_sessions", "max_sessions", DEFAULT_MAX_SESSIONS, custom)
-        max_seconds = mode_default(args, "max_seconds", "max_seconds", DEFAULT_MAX_SECONDS, custom)
-        timeout = mode_default(args, "timeout", "session_timeout", 120, custom)
-        if not 3 <= max_sessions <= MAX_SESSIONS:
-            raise DetectorInputError("invalid hosted assessment budget")
-        chosen = source_plan.candidate_ids if source_plan is not None else args.candidate
-        all_candidates = args.all_candidates
-        strategy = ("SEALED_SOURCE_PLAN" if source_plan is not None else
-                    "EXPLICIT_CANDIDATES" if chosen else "ALL_CANDIDATES")
-        if not chosen and not all_candidates:
-            selection = custom.selection if custom is not None else (
-                "triage" if mode == "light" else "all" if mode == "deep" else "explicit"
-            )
-            if selection == "triage":
-                available = tuple(request.candidate.candidate_id for _, request in prepared.requests)
-                chosen = triage_candidates(
-                    available, load_reported_severities(args.run_dir, prepared),
-                    max_sessions // len(ParticipantRole),
-                )
-                all_candidates = not available
-                strategy = "NATIVE_LABEL_TRIAGE"
-            elif selection == "all":
-                all_candidates = True
-            else:
-                raise DetectorInputError("explicit selection requires --all-candidates, --candidate or --source-review-plan")
-        plan = plan_batch(
-            prepared, candidate_ids=chosen, all_candidates=all_candidates,
-            max_sessions=max_sessions, max_seconds=max_seconds, session_timeout=timeout,
-        )
+        plan, strategy = _select_batch(args, prepared, args.run_dir, settings, source_plan)
         if ((args.source_context is None) != (args.source_location is None)
                 or (args.source_context is None and args.approved_context is not None)
                 or (args.dry_run and args.approved_context is not None)):
@@ -215,20 +291,20 @@ def _assessment_run(args: argparse.Namespace) -> int:
             target, = parse_range_args([args.source_location])
             source_review = bind_source_review(prepared, plan, key, read_document(args.source_context), target)
         if args.dry_run:
-            output = preview_batch(prepared, plan, configs, source_review=source_review, source_plan=source_plan,
-                                   review_profile=mode, selection_strategy=strategy, custom_profile=profile_ref)
+            output = preview_batch(prepared, plan, settings.configs, source_review=source_review, source_plan=source_plan,
+                                   review_profile=settings.mode, selection_strategy=strategy, custom_profile=settings.profile_ref)
             sys.stdout.write(json.dumps(output, ensure_ascii=True, indent=2) + "\n")
             return 0
         print(f"magi-sec: reviewing {len(plan.candidate_ids)} selected candidates "
               f"({plan.planned_sessions} planned sessions; {plan.max_seconds}s batch budget)",
               file=sys.stderr)
         report = run_batch(
-            prepared, key, plan, configs,
+            prepared, key, plan, settings.configs,
             client_executables(args),
             allow_provider_transfer=args.allow_provider_transfer,
             source_review=source_review, approved_context=args.approved_context,
             source_plan=source_plan, approved_context_plan=args.approved_context_plan,
-            review_profile=mode, selection_strategy=strategy, custom_profile=profile_ref,
+            review_profile=settings.mode, selection_strategy=strategy, custom_profile=settings.profile_ref,
         )
     except DetectorInputError as exc:
         print(f"magi-sec: {exc}", file=sys.stderr)
@@ -258,12 +334,11 @@ def register_run(subparsers: argparse._SubParsersAction) -> None:
     add_binary_options(batch)
 
 
-def register(subparsers: argparse._SubParsersAction) -> None:
-    prepare = subparsers.add_parser("assessment-prepare", help="Prepare a sealed offline assessment from one report or a multi-source plan.")
-    prepare_mode = prepare.add_mutually_exclusive_group(required=True)
+def _add_prepare_options(command: argparse.ArgumentParser) -> None:
+    prepare_mode = command.add_mutually_exclusive_group(required=True)
     prepare_mode.add_argument("--plan", type=Path, help="Existing multi-source assessment plan JSON.")
     prepare_mode.add_argument("--tool", choices=TOOLS, help="Prepare one authorized detector report without a plan file.")
-    direct = prepare.add_argument_group("single-source options (with --tool only)")
+    direct = command.add_argument_group("single-source options (with --tool only)")
     direct.add_argument("--assessment-id")
     direct.add_argument("--round-id")
     direct.add_argument("--source-id", help="Defaults to the selected tool name.")
@@ -277,7 +352,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     direct.add_argument("--source-snapshot", help="Verified source inventory (source-review only).")
     direct.add_argument("--snapshot-root", help="Approved current project root (required with --source-snapshot).")
     direct.add_argument("--max-candidates", type=int)
-    prepare.add_argument("--output-dir", required=True, type=Path)
+    command.add_argument("--output-dir", required=True, type=Path)
+
+
+def register(subparsers: argparse._SubParsersAction) -> None:
+    prepare = subparsers.add_parser("assessment-prepare", help="Prepare a sealed offline assessment from one report or a multi-source plan.")
+    _add_prepare_options(prepare)
     prepare.set_defaults(handler=_assessment_prepare)
 
     collect = subparsers.add_parser("assessment-collect", help="Collect local independent verdicts from a prepared bundle.")
@@ -306,3 +386,19 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     policy.add_argument("--policy", type=Path, required=True, help="Trusted operator-managed project policy JSON.")
     policy.add_argument("--output", type=Path, required=True, help="New private, sealed policy decision JSON.")
     policy.set_defaults(handler=_assessment_policy)
+
+    start = subparsers.add_parser("assessment-start", help="Prepare an authorized assessment and preview review work offline.")
+    _add_prepare_options(start)
+    selection = start.add_mutually_exclusive_group()
+    selection.add_argument("--all-candidates", action="store_true")
+    selection.add_argument("--candidate", action="append", help="Exact existing candidate ID; repeat for explicit selection.")
+    start.add_argument("--max-sessions", type=int)
+    start.add_argument("--max-seconds", type=int)
+    add_review_mode(start)
+    add_client_options(start, profiles=True)
+    start.set_defaults(handler=_assessment_start, mode="light")
+
+    status = subparsers.add_parser("assessment-status", help="Inspect prepared or saved review progress offline.")
+    status.add_argument("--run-dir", required=True, type=Path)
+    status.add_argument("--report", type=Path, help="Existing matching sealed report instead of manual verdict files.")
+    status.set_defaults(handler=_assessment_status)

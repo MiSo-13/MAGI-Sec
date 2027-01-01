@@ -71,6 +71,20 @@ export MAGI_EVIDENCE_HMAC_KEY="$(python -c 'import secrets; print(secrets.token_
 ```
 
 
+## 통합 시작 명령 (권장)
+
+`assessment-start`는 아래 3~4단계의 준비와 검토 계획 미리보기를
+한 번에 수행합니다. 아래 3단계 명령의 `assessment-prepare`를
+`assessment-start`로 바꾸고 `--mode light --client codex`를
+추가해 사용하세요. 기존 출력 디렉터리는 덮어쓰지 않습니다.
+준비 후에는 `assessment-status --run-dir <준비된 디렉터리>`로
+누락된 역할을 확인할 수 있습니다.
+
+Codex·Claude가 전체 흐름을 안내하도록 하려면 설치 명령에
+`--skill all`을 추가하세요. 기존 기본값은 `magi-review`이며,
+전체 설치에는 `magi-assess`도 포함됩니다. 외부 도구는 설치하지
+않습니다. [코디네이터 가이드](assessment-coordinator.ko.md)
+
 ## 3. 별도 계획 파일 없이 평가 준비
 
 다음 명령의 경로, 버전, 시각은 예시이며 실제 승인된 점검의 값을

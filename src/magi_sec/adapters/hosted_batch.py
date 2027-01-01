@@ -31,31 +31,39 @@ class BatchPlan:
         return len(self.candidate_ids) * len(ParticipantRole)
 
 
-def plan_selection(
-    available: Sequence[str], *, candidate_ids: Sequence[str] | None,
-    all_candidates: bool, max_sessions: int, max_seconds: int, session_timeout: int,
-) -> BatchPlan:
-    """Select complete three-role groups; never silently truncate."""
+class ReviewSelectionError(DetectorInputError):
+    """A verified inventory needs a different explicit selection or session budget."""
+
+
+def validate_batch_budget(max_sessions: int, max_seconds: int, session_timeout: int) -> None:
     if (
         type(max_sessions) is not int or not 3 <= max_sessions <= MAX_SESSIONS
         or type(max_seconds) is not int or not 1 <= max_seconds <= MAX_SECONDS
         or type(session_timeout) is not int or not 1 <= session_timeout <= 300
     ):
         raise DetectorInputError("invalid hosted assessment budget")
+
+
+def plan_selection(
+    available: Sequence[str], *, candidate_ids: Sequence[str] | None,
+    all_candidates: bool, max_sessions: int, max_seconds: int, session_timeout: int,
+) -> BatchPlan:
+    """Select complete three-role groups; never silently truncate."""
+    validate_batch_budget(max_sessions, max_seconds, session_timeout)
     if len(set(available)) != len(available):
         raise DetectorInputError("duplicate prepared candidate identity")
     if all_candidates == bool(candidate_ids):
-        raise DetectorInputError("select all candidates or explicit candidate IDs")
+        raise ReviewSelectionError("select all candidates or explicit candidate IDs")
     if all_candidates:
         selected = tuple(available)
     else:
         chosen = set(candidate_ids or ())
         if len(chosen) != len(candidate_ids or ()) or not chosen <= set(available):
-            raise DetectorInputError("unknown or duplicate assessment candidate selection")
+            raise ReviewSelectionError("unknown or duplicate assessment candidate selection")
         selected = tuple(ident for ident in available if ident in chosen)
     plan = BatchPlan(selected, max_sessions, max_seconds, session_timeout)
     if plan.planned_sessions > max_sessions:
-        raise DetectorInputError("planned sessions exceed budget; select fewer candidates or raise max-sessions")
+        raise ReviewSelectionError("planned sessions exceed budget; select fewer candidates or raise max-sessions")
     return plan
 
 

@@ -73,6 +73,31 @@ On Windows PowerShell, activate the environment with `.venv\\Scripts\\Activate.p
 
 These steps install the library and CLI and run regression tests. Try the [manual review quickstart](docs/manual-review.md) to install the shared skill or collect three local verdicts. No scanner or provider API configuration is required for this workflow. For the optional hosted execution mode, see [automated review](docs/automated-review.md).
 
+## Start a review with Codex or Claude
+
+Install the optional coordinator and individual reviewer skills from a trusted
+checkout into an approved project (choose `codex`, `claude`, or `both`):
+
+```bash
+magi-sec install-skill --checkout . --project /path/to/project --client codex --skill all
+```
+
+Ask your client to use **magi-assess** in Light, Deep, or a trusted custom
+profile. With an existing authorized detector plan and a locally supplied
+`MAGI_EVIDENCE_HMAC_KEY`, you can also work without any AI client:
+
+```bash
+magi-sec assessment-start --plan /private/plan.json --output-dir /private/round-01 --mode light
+magi-sec assessment-status --run-dir /private/round-01
+```
+
+Start prepares a new sealed workspace and previews selection; status identifies
+incomplete roles in the workspace or a matching sealed report (`--report`).
+Neither runs scanners, installs tools, nor starts provider sessions. Use
+`assessment-run --dry-run` for adjustments and obtain separate permission
+before a live provider run. See the [coordinator guide (Korean)](docs/assessment-coordinator.ko.md)
+and [integrated workflow](docs/assessment-workflow.md).
+
 ## Integrated security assessment
 
 For a read-only AI discovery pass in an authorized project, install the separate

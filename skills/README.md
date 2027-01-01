@@ -10,6 +10,14 @@ Install it from a trusted checkout into a consuming project using
 Actual client discovery/invocation and autonomous orchestration remain unverified.
 
 
+The [magi-assess](magi-assess/SKILL.md) skill coordinates the authorized
+workflow without casting independent votes. It uses `assessment-start`
+and `assessment-status` for offline preparation and progress inspection.
+Use `--skill magi-assess` for just the coordinator, or `--skill all`
+for the supported skill set in the selected client project. Existing
+files are never overwritten; resolve conflicting installed files explicitly.
+Optional external tools and hosted executions still need separate approval.
+
 The operator may choose [Light or Deep review effort](../docs/review-modes.ko.md)
 when preparing source context or running an assessment. Individual participant
 skills still perform one independent role; the profiles do not authorize

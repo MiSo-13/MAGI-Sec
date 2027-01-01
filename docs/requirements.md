@@ -46,3 +46,12 @@ Design for daily developer/security-team workflows, not a toy demo. Favor fewer 
 - Release readiness: automated core, failure and policy tests pass; run real-client and Nuclei gates above; report limitations; review security boundaries and installation documentation. Do not claim production readiness or guaranteed detection based only on mocks or a passing smoke test.
 
 Adoption is an outcome, not a claim: prioritize ease of installation, useful results, low setup friction, actionable findings and maintainability; collect feedback through GitHub issues and releases.
+
+### Operator workflow
+
+- Provide a shared offline entry point for authorized detector inputs
+  and an execution preview, defaulting to Light when no profile is selected.
+- Inspect incomplete candidate roles and source warnings without invoking
+  any provider, scanning or silently merging separate review reports.
+- Offer the same coordinator skill for Codex and Claude explicitly,
+  preserving the three independent reviewers and existing consent boundaries.
