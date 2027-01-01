@@ -250,6 +250,16 @@ and compares exact candidate identities across distinct rounds. See the
 status interpretation, integrity and legacy-report limitations. No disappearance
 is automatically a verified fix.
 
+### 5. Export SARIF for local integration
+
+`assessment-sarif --report runs/assessment-report.json --output runs/assessment-report.sarif`
+verifies the sealed aggregate with the same key. It creates a private SARIF
+2.1.0 document with review-only results; location disclosure is disabled by
+default. An explicit matching sealed source review plan is needed for
+relative file/line locations. No upload, new review or source execution
+occurs. See the [SARIF guide (Korean)](assessment-sarif.ko.md) for exit codes
+and consumer limitations.
+
 ### Limits, status and exit codes
 
 - Plan: 64 KiB; 1–16 sources; candidate limit 256 by default, configurable

@@ -157,6 +157,21 @@ candidates, flags incompatible or incomplete inputs, and preserves changes
 in independent-review outcomes. A disappeared match is not a verified fix.
 See the [retest guide and complete example](docs/assessment-retest.md).
 
+## Export security review candidates as SARIF
+
+```bash
+magi-sec assessment-sarif --report runs/assessment-report.json \
+  --output runs/assessment-report.sarif
+```
+
+Convert a sealed assessment JSON report to a new private SARIF 2.1.0 file
+using the same evidence key. All candidates remain human-review results,
+not confirmed vulnerabilities; no scanner, AI client or upload is invoked.
+Paths are omitted by default. Explicit location export requires the matching
+prepared assessment and a sealed source review plan. GitHub annotation
+and ingestion behavior remain unverified.
+See the [SARIF export guide (Korean)](docs/assessment-sarif.ko.md).
+
 ## Import existing security scanner results
 
 The shared `magi-sec scan-import` command imports Nuclei (DAST), Semgrep

@@ -17,6 +17,7 @@ from magi_sec.adapters.assessment_workspace import (
 )
 from magi_sec.adapters.detector_import import TOOLS
 from magi_sec.adapters.assessment_compare import compare_assessments, render_comparison_markdown
+from magi_sec.adapters.assessment_sarif import export_assessment_sarif
 from magi_sec.adapters.assessment_batch import DEFAULT_MAX_SESSIONS, plan_batch, preview_batch, run_batch
 from magi_sec.adapters.document_io import read_document
 from magi_sec.adapters.source_context import parse_range_args
@@ -108,6 +109,24 @@ def _assessment_compare(args: argparse.Namespace) -> int:
     sys.stdout.write(render_comparison_markdown(report) if args.format == "markdown"
                      else json.dumps(report, ensure_ascii=True, indent=2) + "\n")
     return 3 if report["has_warnings"] else 0
+
+
+def _assessment_sarif(args: argparse.Namespace) -> int:
+    try:
+        summary = export_assessment_sarif(
+            args.report, args.output, evidence_key(), run_dir=args.run_dir,
+            source_review_plan=args.source_review_plan,
+            include_source_locations=args.include_source_locations,
+        )
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError, ValueError, TypeError, KeyError):
+        print("magi-sec: invalid assessment SARIF input or unavailable output; no existing output overwritten",
+              file=sys.stderr)
+        return 2
+    sys.stdout.write(json.dumps(summary, ensure_ascii=True, indent=2) + "\n")
+    return 3 if summary["has_warnings"] else 0
 
 
 def _assessment_run(args: argparse.Namespace) -> int:
@@ -215,3 +234,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     compare.add_argument("--current", required=True, type=Path, help="Current sealed assessment JSON report.")
     compare.add_argument("--format", choices=("json", "markdown"), default="json")
     compare.set_defaults(handler=_assessment_compare)
+
+    sarif = subparsers.add_parser("assessment-sarif", help="Export a sealed assessment as private SARIF review candidates.")
+    sarif.add_argument("--report", type=Path, required=True, help="Existing sealed assessment JSON report.")
+    sarif.add_argument("--output", type=Path, required=True, help="New private SARIF file.")
+    sarif.add_argument("--include-source-locations", action="store_true",
+                       help="Explicitly release relative file paths and line ranges from a sealed source review plan.")
+    sarif.add_argument("--run-dir", type=Path, help="Original prepared assessment (with source locations only).")
+    sarif.add_argument("--source-review-plan", type=Path, help="Private sealed location plan (with source locations only).")
+    sarif.set_defaults(handler=_assessment_sarif)

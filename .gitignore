@@ -25,6 +25,7 @@ secrets/
 
 # Local assessment artifacts (never commit sensitive evidence)
 reports/
+*.sarif
 evidence/
 artifacts/
 runs/

@@ -191,6 +191,21 @@ magi-sec assessment-compare --baseline runs/baseline.json \
 변화와 소스 실패/스코프/규칙 버전 변경을 표시합니다. 이전 탐지 결과가 사라졌다는
 이유만으로 해결 처리하지 않습니다. [전체 실행 예제 및 제한사항](docs/assessment-retest.md)
 
+## 기업 보안 보고서 연동: SARIF 내보내기
+
+```bash
+magi-sec assessment-sarif --report runs/assessment-report.json \
+  --output runs/assessment-report.sarif
+```
+
+기존 봉인된 평가 JSON을 입력하여 SARIF 2.1.0 파일로 변환합니다.
+7종 탐지 결과와 MAGI의 독립 판정 정보를 보존하되, 모든 미검증 후보는
+사람이 검토할 대상으로 표현합니다. 기본 모드는 경로를 가리고,
+봉인된 소스 리뷰 계획과 명시적 동의가 있을 때만 상대 경로·줄 번호를
+포함합니다. 스캐너, AI 실행 또는 외부 업로드는 발생하지 않습니다.
+GitHub의 실제 경고 등록 호환성은 아직 검증하지 않았습니다.
+[사용 방법 및 제한사항](docs/assessment-sarif.ko.md)
+
 ## 다양한 보안 도구의 기존 점검 결과 가져오기
 
 `magi-sec scan-import`는 아래 도구의 승인된 결과를 공통 보고서와 MAGI 리뷰 요청으로 변환합니다.
