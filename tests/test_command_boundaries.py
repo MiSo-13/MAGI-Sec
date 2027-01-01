@@ -30,10 +30,10 @@ class CommandBoundaryTests(unittest.TestCase):
     def test_registry_keeps_all_existing_commands(self):
         expected = (
             "review", "install-skill", "run", "assessment-run", "benchmark-run", "doctor",
-            "nuclei-import", "source-snapshot", "source-snapshot-verify", "source-graph-stage",
+            "nuclei-import", "source-snapshot", "source-snapshot-verify", "source-snapshot-compare", "source-graph-stage",
             "source-context", "source-review-plan", "source-discover-run", "scan-import",
             "scanner-lab", "advisory-check", "assessment-prepare", "assessment-collect",
-            "assessment-compare", "assessment-sarif", "assessment-policy", "assessment-start", "assessment-status", "benchmark-prepare", "benchmark-evaluate", "profile-init",
+            "assessment-compare", "assessment-sarif", "assessment-policy", "assessment-start", "assessment-status", "assessment-revision-check", "benchmark-prepare", "benchmark-evaluate", "profile-init",
         )
         parser = build_parser()
         action = next(a for a in parser._actions if a.dest == "command")

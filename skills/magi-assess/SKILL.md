@@ -64,3 +64,13 @@ Keep this coordination separate from discovery and review sessions. The
 coordinator grants no tool, scope, installation, deployment, or transfer
 authority. Actual client compatibility and provider execution remain subject
 to the harness's verified acceptance gates.
+
+For explicitly requested incremental source review, use
+`source-snapshot-compare` on the same approved scope and key to compare old
+and new selected file metadata. For an anchored saved report, use
+`assessment-revision-check` only on an operator-confirmed trusted local Git
+checkout and exact full commit ID. It checks selected bytes, not all source,
+scanner provenance or reviewer source use. Do not infer file deletion from
+selection removal, scope completeness from an unchanged file, or permission
+to reuse previous votes. Obtain separate approval for further source access
+and provider transfer.

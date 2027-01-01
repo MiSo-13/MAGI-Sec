@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -30,7 +31,9 @@ from magi_sec.adapters.hosted_batch import BatchPlan, ReviewSelectionError, vali
 from magi_sec.adapters.review_profile_config import ProfileReference
 from magi_sec.application.execution import ParticipantConfig
 from magi_sec.adapters.source_review_plan import SourceReviewPlan
-from magi_sec.adapters.document_io import read_document
+from magi_sec.adapters.document_io import read_document, write_new_document
+from magi_sec.adapters.artifact_scope import parse_artifact_scope
+from magi_sec.adapters.assessment_revision import DEFAULT_GIT, check_assessment_revision
 from magi_sec.adapters.source_context import parse_range_args
 from magi_sec.adapters.source_review_context import bind_source_review
 from magi_sec.adapters.source_review_plan import load_source_review_plan, read_source_review_plan
@@ -261,6 +264,29 @@ def _assessment_status(args: argparse.Namespace) -> int:
     return 3 if summary["has_warnings"] else 0
 
 
+def _assessment_revision_check(args: argparse.Namespace) -> int:
+    try:
+        if args.output is not None and os.path.lexists(args.output):
+            raise DetectorInputError("revision check output already exists")
+        key = evidence_key()
+        scope = parse_artifact_scope(read_document(args.scope), "source")
+        summary = check_assessment_revision(
+            args.run_dir, args.report, args.source_id, read_document(args.snapshot),
+            args.project_root, scope, args.commit, key, executable=args.git_bin,
+        )
+        if args.output is not None:
+            write_new_document(args.output, (json.dumps(summary, ensure_ascii=True, indent=2) + "\n").encode("ascii"))
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError, ValueError, TypeError, KeyError):
+        print("magi-sec: revision check refused; check trusted checkout, report, snapshot and new output",
+              file=sys.stderr)
+        return 2
+    print(json.dumps(summary, indent=2))
+    return 3 if summary["has_warnings"] else 0
+
+
 def _assessment_run(args: argparse.Namespace) -> int:
     if not args.dry_run and not args.allow_provider_transfer:
         print("magi-sec: hosted assessment requires --allow-provider-transfer; "
@@ -402,3 +428,15 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     status.add_argument("--run-dir", required=True, type=Path)
     status.add_argument("--report", type=Path, help="Existing matching sealed report instead of manual verdict files.")
     status.set_defaults(handler=_assessment_status)
+
+    revision = subparsers.add_parser("assessment-revision-check", help="Match an anchored source assessment to selected bytes at an explicit local Git HEAD.")
+    revision.add_argument("--run-dir", type=Path, required=True)
+    revision.add_argument("--report", type=Path, required=True, help="Matching sealed assessment JSON report.")
+    revision.add_argument("--source-id", required=True, help="Exact anchored source-review source ID.")
+    revision.add_argument("--snapshot", type=Path, required=True)
+    revision.add_argument("--scope", type=Path, required=True)
+    revision.add_argument("--project-root", type=Path, required=True, help="Explicitly trusted standard local Git checkout.")
+    revision.add_argument("--commit", required=True, help="Full expected lowercase Git commit object ID; current HEAD must match.")
+    revision.add_argument("--git-bin", type=Path, default=DEFAULT_GIT, help="Trusted absolute Git executable (default /usr/bin/git).")
+    revision.add_argument("--output", type=Path, help="New private sealed revision check result.")
+    revision.set_defaults(handler=_assessment_revision_check)

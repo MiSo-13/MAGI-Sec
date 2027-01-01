@@ -81,3 +81,10 @@ avoids separate defaults for preview and execution. The portable
 `magi-assess` skill guides these steps while leaving independent votes to
 individual reviewers. Real Codex/Claude acceptance, revised-source binding,
 automatic workflow resumption and measured costs remain open.
+
+[Selected source Git revision checks and snapshot deltas](assessment-revision.ko.md)
+add local comparison of authenticated inventories and explicit matching of an
+anchored assessment's selected bytes to trusted local Git HEAD. Scope-wide
+revision provenance, dependency-aware expansion, safe policy-integrated
+revision enforcement, repeated-review caching and real usage measurement
+remain open. Earlier votes are not carried forward by this workflow.

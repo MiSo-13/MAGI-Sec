@@ -129,3 +129,22 @@ Do not automatically redo completed reviews, overwrite outputs, or merge
 votes from different reports. Retain separate reports for separate scopes
 and rounds. Treat review status, coverage and source warnings separately
 from the finding status and optional project policy decision.
+
+## 5. Optional revision check and incremental selection
+
+With the original scope/key and two source snapshots, run
+`source-snapshot-compare --scope SCOPE --baseline OLD --current NEW`.
+An explicit `--output` writes a private path inventory. Use the changed and
+added-to-selection paths as hints only; never infer deletion from selection
+removal or omit affected dependencies mechanically.
+
+For an anchored saved source-review report with the original snapshot,
+`assessment-revision-check --run-dir ROUND --report REPORT --source-id SOURCE
+--snapshot SNAPSHOT --scope SCOPE --project-root ROOT --commit FULL_COMMIT`
+checks selected bytes against an exact current local Git HEAD. This requires
+explicit operator confirmation of a trusted local Git checkout and executable.
+Inspect `revision_state` separately from `report_has_warnings`. A match is
+not an attestation of the entire checkout or actual reviewer source access.
+No previous votes are applied automatically; changes to selection or evidence
+require a new independent evaluation. Do not install Git or launch scans
+as part of these commands.

@@ -129,3 +129,9 @@ repeated input, or unavailable comparisons; 2 = invalid input, wrong key,
 unsealed/tampered report, incompatible assessment/policy/round or I/O error.
 The comparison does not perform actual remediation verification, ticket
 updates, provider calls or scan execution. There is no extra CI job.
+
+For anchored AI source-review rounds, the local
+[revision and snapshot comparison workflow](assessment-revision.ko.md)
+adds distinct selected-byte and selection-set checks. It does not establish
+the Git revision of other scanner reports, verify the whole checkout or
+permit reuse of prior findings/votes as current evidence.

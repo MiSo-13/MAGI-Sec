@@ -206,6 +206,15 @@ uses real Spring Boot configuration, MVC and Spring Security JWT handling on
 and separately prepared, hash-locked libraries. No server or user application
 is started. Actual AI accuracy and production coverage remain unverified.
 
+## Incremental source review and revision checks
+
+`source-snapshot-compare` compares two authenticated selected-source
+inventories and optionally writes a private path list for the next review.
+`assessment-revision-check` checks an anchored source-review report against
+its original snapshot and selected file bytes at an explicitly supplied local
+Git HEAD. Neither reuses previous votes or certifies the entire checkout.
+See the [revision and snapshot comparison guide (Korean)](docs/assessment-revision.ko.md).
+
 ## Compare assessment rounds
 
 Save each JSON result from `assessment-collect` or authorized `assessment-run`.
