@@ -12,6 +12,25 @@ The consensus domain, offline result collector and canonical review skill with p
 
 Domain code must not depend on model SDKs, HTTP, process execution, or storage. Policy enforcement sits between adapters and every active tool action.
 
+## Command and local input boundaries
+
+`magi_sec.cli` is the stable entry point and registry for the 21 public
+commands. The `commands` package groups review/client setup, detector imports
+and labs, source workflows, assessment and benchmark commands. Shared CLI
+argument handling, per-role client configuration and evidence-key loading
+live in `commands.common`; individual commands still enforce their own
+approval and error-reporting boundaries.
+
+`adapters.detector_import` owns the seven-detector offline input dispatch and
+per-detector size limits used by both `scan-import` and assessment preparation.
+The caller retains its own file-open, scope/option validation and aggregate
+input-budget responsibilities, including verified source snapshot loading.
+`adapters.artifact_codec` centralizes canonical JSON, digest and bounded
+assessment document reads; individual schemas and HMAC domains remain
+unchanged. Neither helper grants execution, install or provider-transfer
+authority. Existing command options, report formats, exit states and consensus
+policy remain unchanged.
+
 ## Client and detector adapters
 
 The canonical Agent Skills package is consumed by both Codex and Claude Code using their documented project-local discovery paths. The harness has experimental local client adapters, with three independently configured sessions (Codex-only, Claude-only or mixed) submitting the same normalized verdict schema. Missing clients and process or model failures are distinct from verdicts. CLAUDE.md imports shared repository guidance from AGENTS.md; client-specific installation and execution mechanics stay outside the domain.

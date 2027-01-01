@@ -69,7 +69,7 @@ class DirectAssessmentTests(unittest.TestCase):
 
     def test_defaults_and_offline_preview_without_clients(self):
         source = {k: v for k, v in SOURCES[1].items() if k != "source_id"}
-        with patch("magi_sec.cli.LocalCLIAdapter", side_effect=AssertionError("client launched")):
+        with patch("magi_sec.adapters.assessment_batch.LocalCLIAdapter", side_effect=AssertionError("client launched")):
             code, output, errors = self.invoke(self.direct_args(source))
             self.assertEqual(code, 0, errors)
             manifest = json.loads(output)

@@ -125,14 +125,14 @@ class ExecutionTests(unittest.TestCase):
             run_independent_review(self.request, {}, {})
 
     def test_cli_consent_required_before_adapter_construction(self):
-        with patch("magi_sec.cli.LocalCLIAdapter") as adapter, redirect_stderr(StringIO()):
+        with patch("magi_sec.commands.review.LocalCLIAdapter") as adapter, redirect_stderr(StringIO()):
             result = main(["run", "--request", str(EXAMPLE)])
         self.assertEqual(result, 2)
         adapter.assert_not_called()
 
     def test_cli_mixed_mock_run(self):
         codex, claude = MockClient(), MockClient()
-        with patch("magi_sec.cli.LocalCLIAdapter", side_effect=lambda client, **kw:
+        with patch("magi_sec.commands.review.LocalCLIAdapter", side_effect=lambda client, **kw:
                    {Client.CODEX: codex, Client.CLAUDE: claude}[client]), redirect_stdout(StringIO()) as out:
             result = main([
                 "run", "--request", str(EXAMPLE), "--client", "claude", "--auditor", "codex",

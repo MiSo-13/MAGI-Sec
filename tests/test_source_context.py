@@ -145,7 +145,7 @@ class SourceContextTests(unittest.TestCase):
     def test_dry_run_no_client_and_wrong_approval(self):
         path, summary = self.cli_context()
         args = ["source-discover-run", "--context", str(path), "--client", "codex"]
-        with patch("magi_sec.cli.LocalCLIAdapter") as adapter:
+        with patch("magi_sec.commands.source.LocalCLIAdapter") as adapter:
             code, output, error = self.invoke([*args, "--dry-run"])
             self.assertEqual(code, 0, error)
             self.assertEqual(json.loads(output)["planned_sessions"], 1)
@@ -161,7 +161,7 @@ class SourceContextTests(unittest.TestCase):
     def test_both_clients_use_minimized_prompt_and_importable_proposals(self):
         path, summary = self.cli_context()
         for client in Client:
-            with self.subTest(client=client), patch("magi_sec.cli.LocalCLIAdapter") as adapter:
+            with self.subTest(client=client), patch("magi_sec.commands.source.LocalCLIAdapter") as adapter:
                 adapter.return_value.run_structured.return_value = StructuredResult(
                     AssessmentState.COMPLETED, "synthetic", self.response(self.row()))
                 output = self.root / (client.value + ".json")
@@ -187,7 +187,7 @@ class SourceContextTests(unittest.TestCase):
         path, summary = self.cli_context()
         for row in (self.row(OTHER, 1, 1), self.row(SOURCE, 1, 2),
                     {**self.row(), "extra": "PRIVATE-MODEL-OUTPUT"}):
-            with self.subTest(row=row), patch("magi_sec.cli.LocalCLIAdapter") as adapter:
+            with self.subTest(row=row), patch("magi_sec.commands.source.LocalCLIAdapter") as adapter:
                 adapter.return_value.run_structured.return_value = StructuredResult(
                     AssessmentState.COMPLETED, response=self.response(row))
                 output = self.root / "bad.json"

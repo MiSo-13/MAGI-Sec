@@ -88,7 +88,7 @@ class BenchmarkBatchTests(unittest.TestCase):
         factory.assert_not_called()
 
     def test_no_consent_rejects_before_workspace_or_adapter_access(self):
-        with self.factory() as factory, patch("magi_sec.cli.load_prepared_benchmark") as load:
+        with self.factory() as factory, patch("magi_sec.commands.benchmark.load_prepared_benchmark") as load:
             code, out, _ = self.invoke(["--all-candidates"])
         self.assertEqual((code, out), (2, ""))
         factory.assert_not_called()

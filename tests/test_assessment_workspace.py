@@ -136,7 +136,7 @@ class AssessmentTests(unittest.TestCase):
         self.assertEqual(len(manifest["requests"]), 8)
 
     def test_unexpected_adapter_errors_are_isolated_without_raw_text(self):
-        with patch("magi_sec.adapters.assessment_workspace.import_semgrep",
+        with patch("magi_sec.adapters.detector_import.import_semgrep",
                    side_effect=RuntimeError("PRIVATE-EXCEPTION")), patch(
                    "magi_sec.adapters.assessment_workspace.compare_advisories",
                    side_effect=RuntimeError("PRIVATE-ADVISORY")):

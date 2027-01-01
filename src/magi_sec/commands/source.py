@@ -1,0 +1,256 @@
+"""Private snapshot, context and source discovery commands."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+from magi_sec.adapters.local_cli import LocalCLIAdapter
+from magi_sec.adapters.assessment_workspace import load_prepared_assessment
+from magi_sec.adapters.document_io import read_document, write_new_document
+from magi_sec.adapters.artifact_scope import parse_artifact_scope
+from magi_sec.adapters.source_review_import import MAX_DISCOVERY_BYTES
+from magi_sec.adapters.source_snapshot import (
+    create_source_snapshot,
+    encode_snapshot,
+    verify_source_snapshot,
+)
+from magi_sec.adapters.source_context import (
+    DEFAULT_SOURCE_BYTES,
+    build_source_context,
+    encode_context,
+    load_source_context,
+    parse_ast_grep_selection,
+    parse_range_args,
+    parse_selection,
+    stage_graph_sources,
+)
+from magi_sec.adapters.source_review_plan import (
+    DEFAULT_MAX_PROMPT_BYTES,
+    DEFAULT_SURROUNDING_LINES,
+    encode_source_review_plan,
+    prepare_source_review_plan,
+)
+from magi_sec.adapters.source_discovery import (
+    DISCOVERY_SCHEMA_JSON,
+    discovery_prompt,
+    normalize_discovery_response,
+)
+from magi_sec.application.detector_identity import DetectorInputError
+from magi_sec.application.execution import Client, ParticipantConfig
+from magi_sec.application.review import ReviewInputError
+from magi_sec.domain.models import AssessmentState
+
+from .common import session_timeout, evidence_key
+
+
+def _source_snapshot(args: argparse.Namespace) -> int:
+    try:
+        key = evidence_key()
+        scope = parse_artifact_scope(read_document(args.scope), "source")
+        if os.path.lexists(args.output):
+            raise DetectorInputError("source snapshot output already exists")
+        snapshot = create_source_snapshot(args.project_root, args.file, scope, key)
+        write_new_document(args.output, encode_snapshot(snapshot))
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError):
+        print("magi-sec: source snapshot input or output unavailable; no existing output overwritten",
+              file=sys.stderr)
+        return 2
+    print(json.dumps(snapshot.summary(), indent=2))
+    return 0
+
+
+def _source_snapshot_verify(args: argparse.Namespace) -> int:
+    try:
+        key = evidence_key()
+        scope = parse_artifact_scope(read_document(args.scope), "source")
+        snapshot = verify_source_snapshot(read_document(args.snapshot), args.project_root, scope, key)
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError):
+        print("magi-sec: source snapshot verification input missing or unreadable", file=sys.stderr)
+        return 2
+    print(json.dumps({**snapshot.summary(), "current_bytes_match": True}, indent=2))
+    return 0
+
+
+def _source_graph_stage(args: argparse.Namespace) -> int:
+    try:
+        key = evidence_key()
+        scope = parse_artifact_scope(read_document(args.scope), "source")
+        summary = stage_graph_sources(read_document(args.snapshot), args.project_root, scope, key,
+                                      args.output_dir)
+    except (OSError, ReviewInputError, DetectorInputError):
+        print("magi-sec: graph staging refused; check scope, snapshot, current files and new directory",
+              file=sys.stderr)
+        return 2
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
+def _source_context(args: argparse.Namespace) -> int:
+    try:
+        key = evidence_key()
+        scope = parse_artifact_scope(read_document(args.scope), "source")
+        if os.path.lexists(args.output):
+            raise DetectorInputError("context output already exists")
+        if args.ast_grep_json is not None:
+            ranges = parse_ast_grep_selection(read_document(args.ast_grep_json))
+        elif args.selection is not None:
+            ranges = parse_selection(read_document(args.selection))
+        else:
+            ranges = parse_range_args(args.range)
+        context = build_source_context(read_document(args.snapshot), args.project_root, scope, key,
+                                       ranges, max_bytes=args.max_bytes)
+        write_new_document(args.output, encode_context(context))
+    except (OSError, ReviewInputError, DetectorInputError):
+        print("magi-sec: context creation refused; check snapshot, coordinates, budget and new output",
+              file=sys.stderr)
+        return 2
+    print(json.dumps(context.summary(), indent=2))
+    return 0
+
+
+def _source_discover_run(args: argparse.Namespace) -> int:
+    try:
+        key = evidence_key()
+        context = load_source_context(read_document(args.context), key)
+        config = ParticipantConfig(Client(args.client), args.model)
+        prompt = discovery_prompt(context)
+        summary = {**context.summary(), "client": config.client.value, "model": config.model,
+                   "prompt_bytes": len(prompt), "planned_sessions": 1, "timeout_seconds": args.timeout,
+                   "dry_run": args.dry_run}
+        if args.dry_run:
+            if args.approved_context is not None or args.output is not None:
+                raise DetectorInputError("dry run does not accept approval or output")
+            print(json.dumps(summary, indent=2))
+            return 0
+        if args.approved_context != context.context_hmac_sha256 or args.output is None:
+            raise DetectorInputError("live discovery requires exact context seal approval and new output")
+        if os.path.lexists(args.output) or not args.output.parent.is_dir():
+            raise DetectorInputError("discovery output unavailable")
+        adapter = LocalCLIAdapter(config.client, executable=(
+            args.codex_bin if config.client is Client.CODEX else args.claude_bin
+        ), timeout=args.timeout, deadline=time.monotonic() + args.timeout, allow_provider_transfer=True)
+        result = adapter.run_structured(prompt, config, schema_json=DISCOVERY_SCHEMA_JSON)
+        summary["execution_state"] = result.state.value
+        if result.state is not AssessmentState.COMPLETED:
+            print(json.dumps({**summary, "candidate_file_written": False}, indent=2))
+            return 3
+        try:
+            if result.response is None:
+                raise DetectorInputError("missing discovery response")
+            normalized = normalize_discovery_response(result.response, context)
+            raw = json.dumps(normalized, ensure_ascii=True, separators=(",", ":")).encode("ascii") + b"\n"
+            if len(raw) > MAX_DISCOVERY_BYTES:
+                raise DetectorInputError("discovery document exceeds limit")
+        except DetectorInputError:
+            print(json.dumps({**summary, "execution_state": "INVALID",
+                              "candidate_file_written": False}, indent=2))
+            return 3
+        write_new_document(args.output, raw)
+        print(json.dumps({**summary, "discovery_state": normalized["state"],
+                          "candidate_count": len(normalized["candidates"]),
+                          "candidate_file_written": True}, indent=2))
+        return 0 if normalized["state"] == "COMPLETED" else 3
+    except (OSError, ReviewInputError, DetectorInputError, ValueError):
+        print("magi-sec: discovery refused or output unavailable; check context, approval and client options",
+              file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        print("magi-sec: discovery interrupted", file=sys.stderr)
+        return 130
+
+
+def _prepare_source_review_plan(args: argparse.Namespace) -> int:
+    try:
+        if os.path.lexists(args.output):
+            raise DetectorInputError("source review plan output already exists")
+        key = evidence_key()
+        prepared = load_prepared_assessment(args.run_dir, key)
+        source_plan = prepare_source_review_plan(
+            prepared, args.source_id, key, raw_snapshot=read_document(args.snapshot),
+            root=args.project_root, scope=parse_artifact_scope(read_document(args.scope), "source"),
+            raw_proposals=read_document(args.proposals),
+            candidate_ids=args.candidate, all_candidates=args.all_candidates,
+            surrounding_lines=args.surrounding_lines, max_bytes=args.max_bytes,
+            max_prompt_bytes=args.max_prompt_bytes,
+        )
+        write_new_document(args.output, encode_source_review_plan(source_plan))
+        print(json.dumps(source_plan.summary(), ensure_ascii=True, indent=2))
+        return 0
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError, ValueError):
+        print("magi-sec: invalid source review plan input or unavailable output", file=sys.stderr)
+        return 2
+
+
+def register(subparsers: argparse._SubParsersAction) -> None:
+    snapshot = subparsers.add_parser("source-snapshot", help="Capture a private inventory of explicitly approved source files.")
+    snapshot.add_argument("--project-root", type=Path, required=True)
+    snapshot.add_argument("--scope", type=Path, required=True)
+    snapshot.add_argument("--file", action="append", required=True, help="Exact relative POSIX source path; repeat for each file.")
+    snapshot.add_argument("--output", type=Path, required=True, help="New private snapshot JSON file.")
+    snapshot.set_defaults(handler=_source_snapshot)
+
+    snapshot_verify = subparsers.add_parser("source-snapshot-verify", help="Verify an inventory and current approved file bytes.")
+    snapshot_verify.add_argument("--project-root", type=Path, required=True)
+    snapshot_verify.add_argument("--scope", type=Path, required=True)
+    snapshot_verify.add_argument("--snapshot", type=Path, required=True)
+    snapshot_verify.set_defaults(handler=_source_snapshot_verify)
+
+    graph = subparsers.add_parser("source-graph-stage", help="Copy only verified approved sources to a new private index input directory.")
+    context = subparsers.add_parser("source-context", help="Create a private sealed, bounded selection of verified source lines.")
+    for command in (graph, context):
+        command.add_argument("--project-root", required=True, type=Path)
+        command.add_argument("--scope", required=True, type=Path)
+        command.add_argument("--snapshot", required=True, type=Path)
+    graph.add_argument("--output-dir", required=True, type=Path)
+    graph.set_defaults(handler=_source_graph_stage)
+    selection = context.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--range", action="append", help="Exact path:start-end; repeat to select more.")
+    selection.add_argument("--selection", type=Path, help="Portable source selection JSON.")
+    selection.add_argument("--ast-grep-json", type=Path, help="Bounded read-only ast-grep JSON matches; coordinates only.")
+    context.add_argument("--max-bytes", type=int, default=DEFAULT_SOURCE_BYTES)
+    context.add_argument("--output", required=True, type=Path)
+    context.set_defaults(handler=_source_context)
+
+    source_plan = subparsers.add_parser("source-review-plan", help="Build private minimal source contexts for anchored candidates offline.")
+    source_plan.add_argument("--run-dir", required=True, type=Path)
+    source_plan.add_argument("--source-id", required=True)
+    source_plan.add_argument("--project-root", required=True, type=Path)
+    source_plan.add_argument("--scope", required=True, type=Path)
+    source_plan.add_argument("--snapshot", required=True, type=Path)
+    source_plan.add_argument("--proposals", required=True, type=Path)
+    selection = source_plan.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--all-candidates", action="store_true", help="All candidates for this anchored source only.")
+    selection.add_argument("--candidate", action="append", help="Exact candidate ID; repeat for multiple candidates.")
+    source_plan.add_argument("--surrounding-lines", type=int, default=DEFAULT_SURROUNDING_LINES)
+    source_plan.add_argument("--max-bytes", type=int, default=DEFAULT_SOURCE_BYTES, help="Raw source byte budget per candidate.")
+    source_plan.add_argument("--max-prompt-bytes", type=int, default=DEFAULT_MAX_PROMPT_BYTES, help="Total planned application prompt bytes across all roles.")
+    source_plan.add_argument("--output", type=Path, required=True)
+    source_plan.set_defaults(handler=_prepare_source_review_plan)
+
+    discover = subparsers.add_parser("source-discover-run", help="Preview or explicitly approve one tool-disabled discovery session.")
+    discover.add_argument("--context", required=True, type=Path)
+    discover.add_argument("--client", required=True, choices=tuple(Client))
+    discover.add_argument("--model")
+    discover.add_argument("--codex-bin")
+    discover.add_argument("--claude-bin")
+    discover.add_argument("--timeout", type=session_timeout, default=120)
+    mode = discover.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--dry-run", action="store_true")
+    mode.add_argument("--allow-provider-transfer", action="store_true")
+    discover.add_argument("--approved-context", help="Exact context seal shown by the dry run.")
+    discover.add_argument("--output", type=Path)
+    discover.set_defaults(handler=_source_discover_run)
