@@ -85,7 +85,7 @@ magi-sec assessment-run --run-dir runs/source-assessment \
 바뀌었거나 메타데이터 방식으로 전환되었다면 판단 결과의 직접
 비교는 NOT_COMPARABLE이고 후보 존재 비교는 유지됩니다.
 
-현재 구현은 한 번에 한 후보의 소스 컨텍스트만 연결합니다.
-여러 후보라면 기존 메타데이터 일괄 실행 또는 후보별 명시 승인
-실행을 사용하세요. 실제 Codex·Claude 추론 호환성, ast-grep/CodeGraph
+이 가이드의 직접 `--source-context` 모드는 한 후보에 사용합니다.
+여러 후보는 [봉인된 소스 일괄 리뷰 계획](source-review-plan.ko.md)으로
+후보마다 주변 코드를 자동 구성해 일괄 실행할 수 있습니다. 실제 Codex·Claude 추론 호환성, ast-grep/CodeGraph
 실행, 탐지 품질과 토큰 절감률은 실사용 검증이 아직 필요합니다.

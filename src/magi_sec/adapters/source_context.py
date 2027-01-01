@@ -20,7 +20,7 @@ from magi_sec.application.review import MAX_INPUT_BYTES, ReviewInputError, decod
 from .artifact_scope import ArtifactScope, relative_path
 from .document_io import write_new_document
 from .source_snapshot import (
-    MAX_FILE_BYTES, MAX_FILES, MAX_TOTAL_BYTES, SnapshotFile, _parse_snapshot, verify_source_snapshot,
+    MAX_FILE_BYTES, MAX_FILES, MAX_TOTAL_BYTES, SnapshotFile, SourceSnapshot, _parse_snapshot, verify_source_snapshot,
 )
 
 SELECTION_SCHEMA = "magi-source-selection/1"
@@ -185,36 +185,30 @@ def encode_context(context: SourceContext) -> bytes:
     return _canonical(context.document()) + b"\n"
 
 
-def build_source_context(
-    raw_snapshot: bytes, root: Path, scope: ArtifactScope, key: bytes,
+def _context_from_verified_files(
+    snapshot: SourceSnapshot, captured: dict[str, bytes], key: bytes,
     ranges: tuple[LineRange, ...], *, max_bytes: int = DEFAULT_SOURCE_BYTES,
 ) -> SourceContext:
+    """Internal helper: use bytes obtained by verify_source_snapshot, not tool output."""
     if type(max_bytes) is not int or not 1 <= max_bytes <= MAX_SOURCE_BYTES:
         raise DetectorInputError("invalid source context byte budget")
-    snapshot = _parse_snapshot(raw_snapshot, scope, key)
     merged = _merged(ranges)
     files = {file.path: file for file in snapshot.files}
     by_file: dict[str, list[LineRange]] = {}
     for item in merged:
-        if item.path not in files or item.end_line > files[item.path].line_count:
+        if item.path not in files or item.end_line > files[item.path].line_count or item.path not in captured:
             raise DetectorInputError("source context range outside snapshot")
         by_file.setdefault(item.path, []).append(item)
     slices: list[ContextSlice] = []
     used = 0
-
-    def capture(file: SnapshotFile, raw: bytes) -> None:
-        nonlocal used
-        if file.path not in by_file:
-            return
-        lines = raw.splitlines(keepends=True)
-        for item in by_file[file.path]:
+    for path, items in by_file.items():
+        lines = captured[path].splitlines(keepends=True)
+        for item in items:
             selected = b"".join(lines[item.start_line - 1:item.end_line])
             used += len(selected)
             if used > max_bytes:
                 raise DetectorInputError("source context byte budget exceeded")
-            slices.append(ContextSlice(file.path, item.start_line, item.end_line, selected.decode("utf-8")))
-
-    verify_source_snapshot(raw_snapshot, root, scope, key, on_verified_file=capture)
+            slices.append(ContextSlice(path, item.start_line, item.end_line, selected.decode("utf-8")))
     complete = all(file.line_count == 0 or by_file.get(file.path) == [
         LineRange(file.path, 1, file.line_count)] for file in snapshot.files)
     body = {"schema_version": CONTEXT_SCHEMA, "scope_id": snapshot.scope_id,
@@ -226,6 +220,28 @@ def build_source_context(
     if len(encode_context(context)) > MAX_INPUT_BYTES:
         raise DetectorInputError("source context document size limit exceeded")
     return context
+
+
+def build_source_context(
+    raw_snapshot: bytes, root: Path, scope: ArtifactScope, key: bytes,
+    ranges: tuple[LineRange, ...], *, max_bytes: int = DEFAULT_SOURCE_BYTES,
+) -> SourceContext:
+    if type(max_bytes) is not int or not 1 <= max_bytes <= MAX_SOURCE_BYTES:
+        raise DetectorInputError("invalid source context byte budget")
+    snapshot = _parse_snapshot(raw_snapshot, scope, key)
+    merged = _merged(ranges)
+    files = {file.path: file for file in snapshot.files}
+    if any(item.path not in files or item.end_line > files[item.path].line_count for item in merged):
+        raise DetectorInputError("source context range outside snapshot")
+    paths = {item.path for item in merged}
+    captured: dict[str, bytes] = {}
+
+    def capture(file: SnapshotFile, raw: bytes) -> None:
+        if file.path in paths:
+            captured[file.path] = raw
+
+    verify_source_snapshot(raw_snapshot, root, scope, key, on_verified_file=capture)
+    return _context_from_verified_files(snapshot, captured, key, merged, max_bytes=max_bytes)
 
 
 def load_source_context(raw: bytes, key: bytes) -> SourceContext:

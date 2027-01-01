@@ -1,6 +1,7 @@
 """Bind an approved private source packet to one anchored assessment candidate."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from magi_sec.application.detector_identity import DetectorInputError, fingerprint
@@ -51,9 +52,14 @@ def bind_source_review(prepared: PreparedAssessment, plan: BatchPlan, key: bytes
     """Require one selected candidate, its sealed source snapshot and exact location."""
     if len(plan.candidate_ids) != 1:
         raise DetectorInputError("source context requires exactly one selected candidate")
+    return bind_candidate_source(prepared, plan.candidate_ids[0], key, raw_context, target)
+
+
+def bind_candidate_source(prepared: PreparedAssessment, ident: str, key: bytes,
+                          raw_context: bytes, target: LineRange) -> SourceReviewBinding:
     context = load_source_context(raw_context, key)
     matched = [(source_id, request) for source_id, request in prepared.requests
-               if request.candidate.candidate_id == plan.candidate_ids[0]]
+               if request.candidate.candidate_id == ident]
     if len(matched) != 1:
         raise DetectorInputError("source context candidate not found")
     source_id, request = matched[0]
@@ -82,15 +88,17 @@ def verify_binding(prepared: PreparedAssessment, plan: BatchPlan, key: bytes,
 class SourceReviewAdapter:
     """Dispatch the same immutable context to each isolated role, without peer output."""
 
-    def __init__(self, transport: LocalCLIAdapter, binding: SourceReviewBinding):
+    def __init__(self, transport: LocalCLIAdapter,
+                 bindings: Mapping[str, SourceReviewBinding]):
         self.transport = transport
-        self.binding = binding
+        self.bindings = dict(bindings)
 
     def run(self, request: ReviewRequest, role: ParticipantRole, run_id: str,
             config: ParticipantConfig) -> SessionResult:
-        if request != self.binding.request:
+        binding = self.bindings.get(request.candidate.candidate_id)
+        if binding is None or request != binding.request:
             return SessionResult(AssessmentState.INVALID, diagnostic="source_context_request_mismatch")
         result = self.transport.run_structured(
-            self.binding.prompt(role, run_id), config, schema_json=VERDICT_SCHEMA_JSON,
+            binding.prompt(role, run_id), config, schema_json=VERDICT_SCHEMA_JSON,
         )
         return SessionResult(result.state, result.client_version, result.response, result.diagnostic)

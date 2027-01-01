@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from magi_sec.skill_install import (
-    DISCOVERY_FILES, DISCOVERY_SKILL, SKILL_FILES, SKILL_NAME, SkillInstallError, install_skill,
+    DISCOVERY_FILES, DISCOVERY_SKILL, SETUP_FILES, SETUP_SKILL, SKILL_FILES, SKILL_NAME, SkillInstallError, install_skill,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -93,3 +93,15 @@ class SkillInstallTests(unittest.TestCase):
                 install_skill(ROOT, project, "both", DISCOVERY_SKILL)
             self.assertEqual(file.read_text(), "existing discovery skill")
             self.assertFalse((project / ".agents").exists())
+
+    def test_setup_skill_installs_both_exactly_without_running_tools(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            results = install_skill(ROOT, project, "both", SETUP_SKILL)
+            self.assertEqual([state for _, state in results], ["installed", "installed"])
+            for path, _ in results:
+                for relative in SETUP_FILES:
+                    self.assertEqual((path / relative).read_bytes(),
+                                     (ROOT / "skills" / SETUP_SKILL / relative).read_bytes())
+            self.assertEqual([state for _, state in install_skill(ROOT, project, "both", SETUP_SKILL)],
+                             ["unchanged", "unchanged"])

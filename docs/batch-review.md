@@ -72,7 +72,12 @@ The default batch transfers normalized metadata only. A single explicitly
 selected snapshot-anchored source-review candidate can receive an approved
 sealed source selection instead via `--source-context`, `--source-location`
 and `--approved-context`. See the [source-context review guide (Korean)](source-context-review.ko.md).
-The client still cannot access the original repository, tools or peer votes.
+For multiple candidates from one anchored source, create a
+[`source-review-plan`](source-review-plan.ko.md) and use it as the selection
+in `assessment-run --source-review-plan`. The private plan binds the exact
+selection, source slices and total prompt byte budget to the assessment.
+A live plan requires its own seal approval. The client still cannot access
+the original repository, tools or peer votes.
 A context seal is recorded without code, and does not establish evidence validation.
 
 ## Budgets, isolation and partial results

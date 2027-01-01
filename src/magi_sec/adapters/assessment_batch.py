@@ -15,6 +15,7 @@ from .hosted_batch import (
 )
 from .local_cli import LocalCLIAdapter
 from .source_review_context import SourceReviewAdapter, SourceReviewBinding, verify_binding
+from .source_review_plan import SourceReviewPlan, encode_source_review_plan, load_source_review_plan
 
 
 def plan_batch(
@@ -31,7 +32,7 @@ def plan_batch(
 def preview_batch(
     prepared: PreparedAssessment, plan: BatchPlan,
     configs: Mapping[ParticipantRole, ParticipantConfig],
-    *, source_review: SourceReviewBinding | None = None,
+    *, source_review: SourceReviewBinding | None = None, source_plan: SourceReviewPlan | None = None,
 ) -> dict:
     return {
         "schema_version": "magi-assessment-execution-plan/1",
@@ -41,6 +42,8 @@ def preview_batch(
         "source_warnings": prepared.manifest["has_warnings"],
         **({"transfer": "normalized_request_and_approved_source_slices",
             "source_review": source_review.summary()} if source_review is not None else {}),
+        **({"transfer": "normalized_request_and_approved_source_slices",
+            "source_review_plan": source_plan.summary()} if source_plan is not None else {}),
     }
 
 
@@ -49,8 +52,18 @@ def run_batch(
     configs: Mapping[ParticipantRole, ParticipantConfig],
     executables: Mapping[Client, str | None], *, allow_provider_transfer: bool,
     source_review: SourceReviewBinding | None = None, approved_context: str | None = None,
+    source_plan: SourceReviewPlan | None = None, approved_context_plan: str | None = None,
 ) -> dict:
     """Run selected requests sequentially, without retries or peer verdicts."""
+    if source_plan is not None and (source_review is not None or approved_context is not None):
+        raise DetectorInputError("choose either a single source context or a source review plan")
+    if source_plan is not None:
+        verified = load_source_review_plan(encode_source_review_plan(source_plan), prepared, key)
+        if (verified != source_plan or source_plan.candidate_ids != plan.candidate_ids
+                or approved_context_plan != source_plan.plan_hmac_sha256):
+            raise DetectorInputError("exact source review plan approval and selection required")
+    elif approved_context_plan is not None:
+        raise DetectorInputError("source review plan approval requires a sealed plan")
     if source_review is not None:
         verify_binding(prepared, plan, key, source_review)
         if approved_context != source_review.context.context_hmac_sha256:
@@ -58,18 +71,26 @@ def run_batch(
     elif approved_context is not None:
         raise DetectorInputError("source context approval requires a source context")
 
+    bindings = ({item.request.candidate.candidate_id: item for item in source_plan.bindings}
+                if source_plan is not None else
+                {source_review.request.candidate.candidate_id: source_review} if source_review is not None else {})
+
     def factory(client, **kwargs):
         adapter = LocalCLIAdapter(client, **kwargs)
-        return SourceReviewAdapter(adapter, source_review) if source_review is not None else adapter
+        return SourceReviewAdapter(adapter, bindings) if bindings else adapter
 
     batch = HostedBatch(
         tuple(request for _, request in prepared.requests), plan, configs, executables,
         allow_provider_transfer=allow_provider_transfer, adapter_factory=factory,
     )
     report = build_assessment_report(prepared, key, batch.review)
-    if source_review is not None:
+    if bindings:
         for finding in report["findings"]:
-            if finding["candidate_id"] == source_review.request.candidate.candidate_id:
-                finding["execution"]["source_context_hmac_sha256"] = source_review.context.context_hmac_sha256
-    report["execution"] = {**preview_batch(prepared, plan, configs, source_review=source_review), **batch.summary()}
+            binding = bindings.get(finding["candidate_id"])
+            if binding is not None:
+                finding["execution"]["source_context_hmac_sha256"] = binding.context.context_hmac_sha256
+    report["execution"] = {
+        **preview_batch(prepared, plan, configs, source_review=source_review, source_plan=source_plan),
+        **batch.summary(),
+    }
     return seal_assessment_report(report, key)
