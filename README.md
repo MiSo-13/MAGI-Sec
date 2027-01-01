@@ -2,7 +2,7 @@
 
 **Evidence-based security verification through independent multi-agent consensus.**
 
-[한국어](README.ko.md) · [Architecture](docs/architecture.md) · [Roadmap](docs/roadmap.md) · [Requirements](docs/requirements.md) · [Contributing](CONTRIBUTING.md)
+[한국어](README.ko.md) · [Architecture](docs/architecture.md) · [Roadmap](docs/roadmap.md) · [Requirements](docs/requirements.md) · [v0.1 completion criteria](docs/v0.1-completion.ko.md) · [Contributing](CONTRIBUTING.md)
 
 MAGI-Sec aims to help developers and security teams identify, evaluate, and verify security findings by combining three independent perspectives. Instead of treating an AI-generated claim as a confirmed vulnerability, it combines independent judgments, verifiable evidence, and a reproducible consensus policy.
 
@@ -261,6 +261,8 @@ Paths are omitted by default. Explicit location export requires the matching
 prepared assessment and a sealed source review plan. GitHub annotation
 and ingestion behavior remain unverified.
 See the [SARIF export guide (Korean)](docs/assessment-sarif.ko.md).
+
+Use the offline `assessment-handoff --report ... --run-dir ... --output ... --format markdown` command to produce a prioritized developer review queue with role evidence references, incomplete roles and conditional remediation guidance. It does not confirm vulnerabilities or execute fixes. [Developer handoff guide (Korean)](docs/assessment-handoff.ko.md). The [v0.1 feature baseline](docs/v0.1-completion.ko.md) freezes new feature development after merge; actual acceptance and release decisions remain pending.
 
 ## Apply a project security policy
 

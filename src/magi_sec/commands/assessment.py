@@ -21,6 +21,7 @@ from magi_sec.adapters.assessment_workspace import (
 from magi_sec.adapters.detector_import import TOOLS
 from magi_sec.adapters.assessment_compare import compare_assessments, render_comparison_markdown
 from magi_sec.adapters.assessment_sarif import export_assessment_sarif
+from magi_sec.adapters.assessment_handoff import export_assessment_handoff
 from magi_sec.adapters.assessment_policy import check_assessment_policy
 from magi_sec.adapters.assessment_checkpoint import AssessmentCheckpoint, check_location
 from magi_sec.adapters.assessment_batch import (
@@ -157,6 +158,23 @@ def _assessment_sarif(args: argparse.Namespace) -> int:
     sys.stdout.write(json.dumps(summary, ensure_ascii=True, indent=2) + "\n")
     return 3 if summary["has_warnings"] else 0
 
+
+
+def _assessment_handoff(args: argparse.Namespace) -> int:
+    try:
+        summary = export_assessment_handoff(
+            args.report, args.run_dir, args.output, evidence_key(),
+            source_review_plan=args.source_review_plan,
+            include_source_locations=args.include_source_locations, output_format=args.format,
+        )
+    except DetectorInputError as exc:
+        print(f"magi-sec: {exc}", file=sys.stderr)
+        return 2
+    except (OSError, ReviewInputError, ValueError, TypeError, KeyError):
+        print("magi-sec: invalid assessment handoff input or unavailable output", file=sys.stderr)
+        return 2
+    sys.stdout.write(json.dumps(summary, ensure_ascii=True, indent=2) + "\n")
+    return 3 if summary["has_warnings"] else 0
 
 
 def _assessment_policy(args: argparse.Namespace) -> int:
@@ -434,6 +452,16 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     sarif.add_argument("--run-dir", type=Path, help="Original prepared assessment (with source locations only).")
     sarif.add_argument("--source-review-plan", type=Path, help="Private sealed location plan (with source locations only).")
     sarif.set_defaults(handler=_assessment_sarif)
+
+    handoff = subparsers.add_parser("assessment-handoff", help="Create a private, prioritized developer review work queue.")
+    handoff.add_argument("--report", type=Path, required=True, help="Existing sealed assessment JSON report.")
+    handoff.add_argument("--run-dir", type=Path, required=True, help="Original prepared assessment.")
+    handoff.add_argument("--output", type=Path, required=True, help="New private output file outside the prepared bundle.")
+    handoff.add_argument("--format", choices=("json", "markdown"), default="json")
+    handoff.add_argument("--include-source-locations", action="store_true",
+                         help="Explicitly disclose relative file paths and line ranges from a sealed plan.")
+    handoff.add_argument("--source-review-plan", type=Path, help="Private sealed plan (with source locations only).")
+    handoff.set_defaults(handler=_assessment_handoff)
 
     policy = subparsers.add_parser("assessment-policy", help="Evaluate project rules against a sealed assessment; never deploy.")
     policy.add_argument("--report", type=Path, required=True, help="Existing sealed assessment JSON report.")

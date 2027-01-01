@@ -390,3 +390,12 @@ before optional ranges. Legacy v1/v2 plans and generic prompts are unchanged.
 The checkpoint binding includes this preview; retest comparisons treat
 changed guidance as non-comparable. Guidance is not evidence, runtime
 attestation, coverage or permission. See [framework guidance](framework-guidance.ko.md).
+
+The [developer handoff](assessment-handoff.ko.md) is a read-only output adapter
+for a sealed report and its matching prepared inventory. It derives a fixed
+review queue from original verdicts and detector-native severity labels,
+retains role-level evidence references, and offers conditional defensive
+guidance without promoting evidence or changing the assessed system. Source
+locations require a separate explicit option and matching sealed plan.
+The [v0.1 completion checklist](v0.1-completion.ko.md) freezes new feature
+scope while preserving real-world release acceptance gates.

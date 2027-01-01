@@ -1,5 +1,7 @@
 # Development roadmap
 
+> **v0.1 scope freeze:** The [first-version completion and release checklist](v0.1-completion.ko.md) defines the final feature baseline. After it is merged, work is limited to acceptance testing and necessary corrections until the maintainer explicitly reopens feature scope. Future extensions in the historical roadmap below are not additional v0.1 implementation requirements.
+
 This is a proposed sequence, not a release commitment.
 
 | Stage | Deliverables | Exit gate |

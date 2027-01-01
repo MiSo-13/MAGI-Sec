@@ -2,7 +2,7 @@
 
 **독립적인 다중 에이전트 합의를 통한 증거 기반 보안 취약점 검증 프레임워크**
 
-[English](README.md) · [아키텍처](docs/architecture.md) · [로드맵](docs/roadmap.md) · [상세 요구사항](docs/requirements.md)
+[English](README.md) · [아키텍처](docs/architecture.md) · [로드맵](docs/roadmap.md) · [상세 요구사항](docs/requirements.md) · [1차 완성 기준](docs/v0.1-completion.ko.md)
 
 MAGI-Sec은 하나의 AI 판단에 의존하지 않고 서로 다른 관점에서 취약점 후보를 탐색·검토하여, 독립적인 판단과 실제 검증 근거를 토대로 합의하는 오픈소스 프로젝트입니다.
 
@@ -299,6 +299,8 @@ magi-sec assessment-sarif --report runs/assessment-report.json \
 포함합니다. 스캐너, AI 실행 또는 외부 업로드는 발생하지 않습니다.
 GitHub의 실제 경고 등록 호환성은 아직 검증하지 않았습니다.
 [사용 방법 및 제한사항](docs/assessment-sarif.ko.md)
+
+`assessment-handoff --report ... --run-dir ... --output ... --format markdown`으로 기존 평가에서 우선 검토 순서, 역할별 근거, 미완료 역할, 조건부 수정 안내를 생성할 수 있습니다. 실제 취약점이나 해결 여부를 확정하지 않습니다. [개발자 작업 목록](docs/assessment-handoff.ko.md) · [1차 기능 동결 및 출시 기준](docs/v0.1-completion.ko.md)
 
 ## 기업·프로젝트별 보안 정책 평가
 
