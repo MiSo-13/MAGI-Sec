@@ -120,6 +120,25 @@ Start with one existing authorized detector report using `assessment-prepare --t
 
 Prepare multiple authorized scanner files and optional OSV comparisons in a single assessment plan. Generate per-candidate requests, collect independent local verdict files, and produce consolidated JSON or Markdown reports. Preparation and manual collection are offline. Optionally use `assessment-run` to preview and run selected candidates through the experimental isolated Codex/Claude adapters, with explicit transfer consent, session/time budgets and a consolidated report. See the [offline workflow](docs/assessment-workflow.md) and [hosted batch guide](docs/batch-review.md). Actual hosted compatibility is not yet verified.
 
+## Choose review effort: Light or Deep
+
+Both individual developers and security teams can choose the review workload.
+After preparing an authorized assessment, preview without invoking providers:
+
+```bash
+magi-sec assessment-run --run-dir runs/synthetic-assessment --mode light --client codex --dry-run
+magi-sec assessment-run --run-dir runs/synthetic-assessment --mode deep --client claude --dry-run
+```
+
+Light prioritizes up to three candidates (nine sessions, four-minute batch
+budget); Deep selects all prepared candidates within its default 96-session,
+30-minute budget. Both retain all three independent roles per selected
+candidate. Explicit selection and budgets override presets; source-context
+and discovery commands offer matching presets. Unselected candidates remain
+unreviewed rather than passing. These are workload defaults, not billing
+limits, coverage or verified safety. Organizational policy is optional.
+See the [review modes guide (Korean)](docs/review-modes.ko.md).
+
 ## Local security-policy benchmark
 
 Use `benchmark-prepare` and `benchmark-evaluate` to execute the fixed in-process

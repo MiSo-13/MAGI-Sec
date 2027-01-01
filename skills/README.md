@@ -8,3 +8,9 @@ Install it from a trusted checkout into a consuming project using
 `magi-sec install-skill --checkout . --project /path/to/project --client both`
 (or choose `codex` or `claude`). See the [manual review guide](../docs/manual-review.md).
 Actual client discovery/invocation and autonomous orchestration remain unverified.
+
+
+The operator may choose [Light or Deep review effort](../docs/review-modes.ko.md)
+when preparing source context or running an assessment. Individual participant
+skills still perform one independent role; the profiles do not authorize
+broader source access, skipped votes, installations or provider transfers.

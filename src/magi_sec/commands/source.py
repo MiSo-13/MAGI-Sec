@@ -48,7 +48,7 @@ from magi_sec.application.execution import Client, ParticipantConfig
 from magi_sec.application.review import ReviewInputError
 from magi_sec.domain.models import AssessmentState
 
-from .common import session_timeout, evidence_key
+from .common import session_timeout, evidence_key, add_review_mode, mode_default
 
 
 def _source_snapshot(args: argparse.Namespace) -> int:
@@ -105,15 +105,17 @@ def _source_context(args: argparse.Namespace) -> int:
         scope = parse_artifact_scope(read_document(args.scope), "source")
         if os.path.lexists(args.output):
             raise DetectorInputError("context output already exists")
+        max_bytes = mode_default(args, "max_bytes", "source_bytes", DEFAULT_SOURCE_BYTES)
         if args.git_diff is not None:
             context, summary = build_git_diff_context(
                 read_git_diff(args.git_diff), read_document(args.snapshot), args.project_root, scope, key,
-                surrounding_lines=(args.surrounding_lines if args.surrounding_lines is not None
-                                   else DEFAULT_DIFF_SURROUNDING_LINES),
-                max_bytes=args.max_bytes,
+                surrounding_lines=mode_default(args, "surrounding_lines", "diff_lines", DEFAULT_DIFF_SURROUNDING_LINES),
+                max_bytes=max_bytes,
             )
             if context is not None:
                 write_new_document(args.output, encode_context(context))
+            if args.mode is not None:
+                summary.update(review_profile=args.mode, max_source_bytes=max_bytes)
             print(json.dumps(summary, indent=2))
             return 3 if summary["has_warnings"] else 0
         if args.surrounding_lines is not None:
@@ -125,13 +127,16 @@ def _source_context(args: argparse.Namespace) -> int:
         else:
             ranges = parse_range_args(args.range)
         context = build_source_context(read_document(args.snapshot), args.project_root, scope, key,
-                                       ranges, max_bytes=args.max_bytes)
+                                       ranges, max_bytes=max_bytes)
         write_new_document(args.output, encode_context(context))
     except (OSError, ReviewInputError, DetectorInputError):
         print("magi-sec: context creation refused; check snapshot, coordinates, budget and new output",
               file=sys.stderr)
         return 2
-    print(json.dumps(context.summary(), indent=2))
+    summary = context.summary()
+    if args.mode is not None:
+        summary.update(review_profile=args.mode, max_source_bytes=max_bytes)
+    print(json.dumps(summary, indent=2))
     return 0
 
 
@@ -141,9 +146,12 @@ def _source_discover_run(args: argparse.Namespace) -> int:
         context = load_source_context(read_document(args.context), key)
         config = ParticipantConfig(Client(args.client), args.model)
         prompt = discovery_prompt(context)
+        timeout = mode_default(args, "timeout", "session_timeout", 120)
         summary = {**context.summary(), "client": config.client.value, "model": config.model,
-                   "prompt_bytes": len(prompt), "planned_sessions": 1, "timeout_seconds": args.timeout,
+                   "prompt_bytes": len(prompt), "planned_sessions": 1, "timeout_seconds": timeout,
                    "dry_run": args.dry_run}
+        if args.mode is not None:
+            summary["review_profile"] = args.mode
         if args.dry_run:
             if args.approved_context is not None or args.output is not None:
                 raise DetectorInputError("dry run does not accept approval or output")
@@ -155,7 +163,7 @@ def _source_discover_run(args: argparse.Namespace) -> int:
             raise DetectorInputError("discovery output unavailable")
         adapter = LocalCLIAdapter(config.client, executable=(
             args.codex_bin if config.client is Client.CODEX else args.claude_bin
-        ), timeout=args.timeout, deadline=time.monotonic() + args.timeout, allow_provider_transfer=True)
+        ), timeout=timeout, deadline=time.monotonic() + timeout, allow_provider_transfer=True)
         result = adapter.run_structured(prompt, config, schema_json=DISCOVERY_SCHEMA_JSON)
         summary["execution_state"] = result.state.value
         if result.state is not AssessmentState.COMPLETED:
@@ -192,16 +200,21 @@ def _prepare_source_review_plan(args: argparse.Namespace) -> int:
             raise DetectorInputError("source review plan output already exists")
         key = evidence_key()
         prepared = load_prepared_assessment(args.run_dir, key)
+        surrounding_lines = mode_default(args, "surrounding_lines", "review_lines", DEFAULT_SURROUNDING_LINES)
+        max_bytes = mode_default(args, "max_bytes", "source_bytes", DEFAULT_SOURCE_BYTES)
+        max_prompt_bytes = mode_default(args, "max_prompt_bytes", "prompt_bytes", DEFAULT_MAX_PROMPT_BYTES)
         source_plan = prepare_source_review_plan(
             prepared, args.source_id, key, raw_snapshot=read_document(args.snapshot),
             root=args.project_root, scope=parse_artifact_scope(read_document(args.scope), "source"),
             raw_proposals=read_document(args.proposals),
             candidate_ids=args.candidate, all_candidates=args.all_candidates,
-            surrounding_lines=args.surrounding_lines, max_bytes=args.max_bytes,
-            max_prompt_bytes=args.max_prompt_bytes,
+            surrounding_lines=surrounding_lines, max_bytes=max_bytes, max_prompt_bytes=max_prompt_bytes,
         )
         write_new_document(args.output, encode_source_review_plan(source_plan))
-        print(json.dumps(source_plan.summary(), ensure_ascii=True, indent=2))
+        summary = source_plan.summary()
+        if args.mode is not None:
+            summary.update(review_profile=args.mode, surrounding_lines=surrounding_lines, max_source_bytes=max_bytes)
+        print(json.dumps(summary, ensure_ascii=True, indent=2))
         return 0
     except DetectorInputError as exc:
         print(f"magi-sec: {exc}", file=sys.stderr)
@@ -239,7 +252,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     selection.add_argument("--ast-grep-json", type=Path, help="Bounded read-only ast-grep JSON matches; coordinates only.")
     selection.add_argument("--git-diff", type=Path, help="Bounded operator-generated Git zero-context patch.")
     context.add_argument("--surrounding-lines", type=int, help="Git diff context lines per side (default 3, maximum 50).")
-    context.add_argument("--max-bytes", type=int, default=DEFAULT_SOURCE_BYTES)
+    context.add_argument("--max-bytes", type=int)
+    add_review_mode(context)
     context.add_argument("--output", required=True, type=Path)
     context.set_defaults(handler=_source_context)
 
@@ -253,9 +267,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     selection = source_plan.add_mutually_exclusive_group(required=True)
     selection.add_argument("--all-candidates", action="store_true", help="All candidates for this anchored source only.")
     selection.add_argument("--candidate", action="append", help="Exact candidate ID; repeat for multiple candidates.")
-    source_plan.add_argument("--surrounding-lines", type=int, default=DEFAULT_SURROUNDING_LINES)
-    source_plan.add_argument("--max-bytes", type=int, default=DEFAULT_SOURCE_BYTES, help="Raw source byte budget per candidate.")
-    source_plan.add_argument("--max-prompt-bytes", type=int, default=DEFAULT_MAX_PROMPT_BYTES, help="Total planned application prompt bytes across all roles.")
+    source_plan.add_argument("--surrounding-lines", type=int)
+    source_plan.add_argument("--max-bytes", type=int, help="Raw source byte budget per candidate.")
+    source_plan.add_argument("--max-prompt-bytes", type=int, help="Total planned application prompt bytes across all roles.")
+    add_review_mode(source_plan)
     source_plan.add_argument("--output", type=Path, required=True)
     source_plan.set_defaults(handler=_prepare_source_review_plan)
 
@@ -265,7 +280,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     discover.add_argument("--model")
     discover.add_argument("--codex-bin")
     discover.add_argument("--claude-bin")
-    discover.add_argument("--timeout", type=session_timeout, default=120)
+    discover.add_argument("--timeout", type=session_timeout)
+    add_review_mode(discover)
     mode = discover.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--allow-provider-transfer", action="store_true")

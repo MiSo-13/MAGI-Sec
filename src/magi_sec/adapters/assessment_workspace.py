@@ -561,6 +561,13 @@ def render_assessment_markdown(report: dict) -> str:
             f"Stop: {execution['stop_reason']}",
             "",
         ]
+    if "review_profile" in report.get("execution", {}):
+        lines[6:6] = [
+            f"Review profile: {execution['review_profile']} · {execution['selection_strategy']} · "
+            f"{execution['selected_candidates']}/{execution['total_candidates']} candidates selected · "
+            f"{execution['unselected_candidates']} not selected",
+            "",
+        ]
     if "source_review" in report.get("execution", {}):
         source = report["execution"]["source_review"]
         lines[6:6] = [

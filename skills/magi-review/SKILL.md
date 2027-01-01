@@ -8,6 +8,10 @@ description: Independently review an authorized, scoped source-code or configura
 Use only on code and environments the user owns or explicitly authorizes. This skill
 collects one opinion, not a final vulnerability determination. It does not grant tool
 permissions or launch scanners.
+An operator may choose the CLI's `light` or `deep` workload preset; this only
+changes candidate and budget selection outside the participant session.
+Do not reduce quorum, change the assigned role, skip evidence checks, expand
+scope, or infer that a smaller workload means the project is secure.
 
 1. Ask for the shared MAGI review request (see [the verdict contract](references/verdict.md)),
    the assigned role, a unique run ID, and the exact authorized local source scope.

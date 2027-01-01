@@ -8,6 +8,7 @@ from unittest.mock import patch
 from magi_sec.adapters.artifact_codec import canonical_json, keyed_digest
 from magi_sec.adapters.assessment_workspace import seal_assessment_report
 from test_assessment_sarif import _SarifFixture, EXAMPLES, KEY
+from test_assessment_batch import SyntheticClient
 
 
 class AssessmentPolicyTests(_SarifFixture):
@@ -109,6 +110,18 @@ class AssessmentPolicyTests(_SarifFixture):
         self.report.write_text(json.dumps(seal_assessment_report(record, KEY)))
         decision, _ = self.evaluate(3)
         self.assertIn("ASSESSMENT_INTERRUPTED", {v["reason"] for v in decision["violations"]})
+
+    def test_light_profile_cannot_pass_gate_with_unselected_candidates(self):
+        self.prepare()
+        self.relaxed()
+        with patch("magi_sec.adapters.assessment_batch.LocalCLIAdapter",
+                   side_effect=lambda client, **kwargs: SyntheticClient(client)):
+            code, report, err = self.invoke(["assessment-run", "--run-dir", str(self.bundle),
+                                             "--mode", "light", "--allow-provider-transfer"])
+        self.assertEqual(code, 3, err)
+        self.report.write_text(report)
+        decision, _ = self.evaluate(3)
+        self.assertIn("INCOMPLETE_REVIEW", {v["reason"] for v in decision["violations"]})
 
     def test_required_sources_and_context_pins_fail_closed(self):
         self.prepare(verdicts=True)

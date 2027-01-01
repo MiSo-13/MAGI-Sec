@@ -103,6 +103,24 @@ class GitDiffContextTests(unittest.TestCase):
         self.assertEqual(self.patch_path.read_bytes(), CHANGE)
         self.assertEqual((self.project / SOURCE).read_bytes(), self.source)
 
+    def test_effort_presets_adjust_git_context_and_allow_override(self):
+        sizes = {}
+        for mode, lines, budget in (("light", 2, 8192), ("deep", 10, 32768)):
+            self.output = self.root / (mode + ".json")
+            code, out, err = self.invoke(self.args("--mode", mode))
+            self.assertEqual(code, 0, err)
+            summary = json.loads(out)
+            self.assertEqual(summary["review_profile"], mode)
+            self.assertEqual(summary["surrounding_lines"], lines)
+            self.assertEqual(summary["max_source_bytes"], budget)
+            self.assertFalse(summary["complete_selection"])
+            sizes[mode] = len(discovery_prompt(load_source_context(self.output.read_bytes(), KEY)))
+        self.assertLess(sizes["light"], sizes["deep"])
+        self.output = self.root / "override.json"
+        code, out, err = self.invoke(self.args("--mode", "deep", "--surrounding-lines", "0"))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["selected_lines"], 1)
+
     def test_changed_lines_reduce_actual_application_prompt_bytes(self):
         baseline = "".join(f"line_{n:04d}\n" for n in range(1, 501)).encode()
         (self.project / SOURCE).write_bytes(baseline)

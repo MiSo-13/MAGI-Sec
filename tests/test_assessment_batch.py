@@ -197,11 +197,12 @@ class BatchTests(unittest.TestCase):
         prepare_assessment(alternate, empty, KEY)
         self.cli = ["assessment-run", "--run-dir", str(empty)]
         with self.factory() as factory:
-            code, report, _ = self.invoke(["--all-candidates", "--allow-provider-transfer"])
-        self.assertEqual(code, 3)
-        self.assertEqual(report["execution"]["planned_sessions"], 0)
-        self.assertEqual(report["coverage"], "NOT_ATTESTED")
-        factory.assert_not_called()
+            for selection in (["--all-candidates"], ["--mode", "light"], ["--mode", "deep"]):
+                code, report, _ = self.invoke([*selection, "--allow-provider-transfer"])
+                self.assertEqual(code, 3)
+                self.assertEqual(report["execution"]["planned_sessions"], 0)
+                self.assertEqual(report["coverage"], "NOT_ATTESTED")
+            factory.assert_not_called()
 
     def test_deadline_stops_between_roles_and_candidates(self):
         clock = [100.0]
@@ -243,3 +244,103 @@ class BatchTests(unittest.TestCase):
         with self.factory() as factory, self.assertRaises(DetectorInputError):
             run_batch(prepared, KEY, plan, configs, {}, allow_provider_transfer=False)
         factory.assert_not_called()
+
+    def test_effort_presets_preview_and_explicit_budget_overrides(self):
+        with self.factory() as factory:
+            code, light, err = self.invoke(["--mode", "light", "--dry-run", "--client", "claude"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual((light["selected_candidates"], light["unselected_candidates"], light["planned_sessions"]),
+                             (3, 5, 9))
+            self.assertEqual((light["max_seconds"], light["session_timeout"]), (240, 60))
+            self.assertEqual(light["review_profile"], "light")
+            self.assertEqual(light["selection_strategy"], "NATIVE_LABEL_TRIAGE")
+            self.assertEqual(sum(s["selected"] for s in light["source_selection"]), 3)
+            self.assertEqual(sum(s["total"] for s in light["source_selection"]), 8)
+            self.assertEqual(light["coverage"], "NOT_ATTESTED")
+            self.assertTrue(all(row["client"] == "claude" for row in light["roles"].values()))
+            code, deep, err = self.invoke(["--mode", "deep", "--dry-run"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual((deep["selected_candidates"], deep["unselected_candidates"], deep["planned_sessions"]),
+                             (8, 0, 24))
+            self.assertEqual((deep["max_sessions"], deep["max_seconds"], deep["session_timeout"]), (96, 1800, 180))
+            code, custom, err = self.invoke(["--mode", "light", "--max-sessions", "6", "--max-seconds", "91",
+                                            "--timeout", "31", "--dry-run"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual((custom["selected_candidates"], custom["planned_sessions"], custom["max_seconds"],
+                              custom["session_timeout"]), (2, 6, 91, 31))
+            code, repeat, err = self.invoke(["--mode", "light", "--dry-run"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(repeat["candidate_ids"], light["candidate_ids"])
+            factory.assert_not_called()
+
+    def test_light_mode_triage_uses_verified_reported_labels(self):
+        from magi_sec.adapters.assessment_metadata import load_reported_severities
+        from magi_sec.application.review_profiles import triage_candidates
+        labels = {"low": ("low",), "missing": (), "error": ("error",), "high": ("high",),
+                  "unknown": ("unknown",), "medium": ("medium",), "critical": ("critical",)}
+        self.assertEqual(triage_candidates(tuple(labels), labels, 5),
+                         ("error", "high", "critical", "missing", "unknown"))
+        prepared = load_prepared_assessment(self.bundle, KEY)
+        severity = load_reported_severities(self.bundle, prepared)
+        expected = set(triage_candidates(self.ids, severity, 3))
+        code, preview, err = self.invoke(["--mode", "light", "--dry-run"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(set(preview["candidate_ids"]), expected)
+
+    def test_profile_live_never_reduces_quorum_or_drops_omitted_candidates(self):
+        with self.factory() as factory:
+            self.assertEqual(self.invoke(["--mode", "light"])[0], 2)
+            factory.assert_not_called()
+            code, preview, err = self.invoke(["--mode", "light", "--dry-run"])
+            self.assertEqual(code, 0, err)
+            code, report, err = self.invoke(["--mode", "light", "--allow-provider-transfer", "--auditor", "claude"])
+        self.assertEqual(code, 3, err)
+        self.assertTrue(report["has_warnings"])
+        self.assertEqual(report["coverage"], "NOT_ATTESTED")
+        self.assertEqual(report["execution"]["review_profile"], "light")
+        self.assertEqual(report["execution"]["dispatched_sessions"], 9)
+        self.assertEqual(len(report["findings"]), len(self.ids))
+        self.assertEqual(report["execution"]["candidate_ids"], preview["candidate_ids"])
+        for finding in report["findings"]:
+            selected = finding["candidate_id"] in preview["candidate_ids"]
+            self.assertEqual(finding["execution"]["selected"], selected)
+            self.assertEqual(len(finding["participants"]), 3)
+            self.assertEqual(len(finding["execution"]["sessions"]), 3 if selected else 0)
+        calls = [call for client in self.clients.values() for call in client.calls]
+        self.assertEqual(len(calls), 9)
+        self.assertEqual({call[1] for call in calls}, set(ParticipantRole))
+        self.assertEqual(len({call[2] for call in calls}), 9)
+
+    def test_profile_never_silently_truncates_explicit_selection_or_deep(self):
+        with self.factory() as factory:
+            code, preview, err = self.invoke(["--mode", "light", "--candidate", self.ids[-1], "--dry-run"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(preview["candidate_ids"], [self.ids[-1]])
+            self.assertEqual(preview["selection_strategy"], "EXPLICIT_CANDIDATES")
+            self.assertEqual(self.invoke(["--mode", "light", "--all-candidates", "--dry-run"])[0], 2)
+            self.assertEqual(self.invoke(["--mode", "deep", "--max-sessions", "3", "--dry-run"])[0], 2)
+            self.assertEqual(self.invoke(["--mode", "light", "--max-sessions", "0", "--dry-run"])[0], 2)
+            self.assertEqual(self.invoke(["--dry-run"])[0], 2)
+            factory.assert_not_called()
+
+    def test_profile_refuses_tampered_bundle_and_never_changes_legacy_defaults(self):
+        with self.factory() as factory:
+            code, plan, err = self.invoke(["--all-candidates", "--dry-run"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual((plan["max_sessions"], plan["max_seconds"], plan["session_timeout"]), (24, 600, 120))
+            self.assertNotIn("review_profile", plan)
+            path = self.bundle / "sources" / "http.json"
+            path.write_bytes(path.read_bytes() + b" ")
+            self.assertEqual(self.invoke(["--mode", "light", "--allow-provider-transfer"])[0], 2)
+            factory.assert_not_called()
+
+    def test_deep_mode_dispatches_all_review_roles(self):
+        with self.factory():
+            code, report, err = self.invoke(["--mode", "deep", "--allow-provider-transfer", "--client", "claude"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(report["execution"]["review_profile"], "deep")
+        self.assertEqual(report["execution"]["dispatched_sessions"], len(self.ids) * 3)
+        self.assertEqual(report["execution"]["unselected_candidates"], 0)
+        self.assertEqual(len(self.clients[Client.CODEX].calls), 0)
+        self.assertEqual(len(self.clients[Client.CLAUDE].calls), len(self.ids) * 3)
+        self.assertEqual(report["coverage"], "NOT_ATTESTED")

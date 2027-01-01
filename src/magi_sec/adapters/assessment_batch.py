@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from collections import Counter
 
 from magi_sec.application.detector_identity import DetectorInputError
 from magi_sec.application.execution import Client, ParticipantConfig
+from magi_sec.application.review_profiles import PROFILES
 from magi_sec.domain.models import ParticipantRole
 
 from .assessment_workspace import PreparedAssessment, build_assessment_report, seal_assessment_report
@@ -29,10 +31,39 @@ def plan_batch(
     )
 
 
+def _validate_profile(profile: str | None, selection_strategy: str | None) -> None:
+    if profile is not None and (profile not in PROFILES or selection_strategy not in (
+        "NATIVE_LABEL_TRIAGE", "ALL_CANDIDATES", "EXPLICIT_CANDIDATES", "SEALED_SOURCE_PLAN",
+    )):
+        raise DetectorInputError("invalid review profile metadata")
+
+
+def _profile_summary(prepared: PreparedAssessment, plan: BatchPlan, profile: str | None,
+                     selection_strategy: str | None) -> dict:
+    _validate_profile(profile, selection_strategy)
+    if profile is None:
+        return {}
+    selected = frozenset(plan.candidate_ids)
+    totals = Counter(source_id for source_id, _ in prepared.requests)
+    counts = Counter(source_id for source_id, request in prepared.requests
+                     if request.candidate.candidate_id in selected)
+    return {
+        "review_profile": profile,
+        "selection_strategy": selection_strategy,
+        "unselected_candidates": len(prepared.requests) - len(selected),
+        "source_selection": [
+            {"source_id": source_id, "selected": counts[source_id], "total": totals[source_id]}
+            for source_id in sorted(prepared.sources)
+        ],
+        "coverage": "NOT_ATTESTED",
+    }
+
+
 def preview_batch(
     prepared: PreparedAssessment, plan: BatchPlan,
     configs: Mapping[ParticipantRole, ParticipantConfig],
     *, source_review: SourceReviewBinding | None = None, source_plan: SourceReviewPlan | None = None,
+    review_profile: str | None = None, selection_strategy: str | None = None,
 ) -> dict:
     return {
         "schema_version": "magi-assessment-execution-plan/1",
@@ -40,6 +71,7 @@ def preview_batch(
         "manifest_hmac_sha256": prepared.manifest["manifest_hmac_sha256"],
         **preview_selection(tuple(request.candidate.candidate_id for _, request in prepared.requests), plan, configs),
         "source_warnings": prepared.manifest["has_warnings"],
+        **_profile_summary(prepared, plan, review_profile, selection_strategy),
         **({"transfer": "normalized_request_and_approved_source_slices",
             "source_review": source_review.summary()} if source_review is not None else {}),
         **({"transfer": "normalized_request_and_approved_source_slices",
@@ -53,8 +85,10 @@ def run_batch(
     executables: Mapping[Client, str | None], *, allow_provider_transfer: bool,
     source_review: SourceReviewBinding | None = None, approved_context: str | None = None,
     source_plan: SourceReviewPlan | None = None, approved_context_plan: str | None = None,
+    review_profile: str | None = None, selection_strategy: str | None = None,
 ) -> dict:
     """Run selected requests sequentially, without retries or peer verdicts."""
+    _validate_profile(review_profile, selection_strategy)
     if source_plan is not None and (source_review is not None or approved_context is not None):
         raise DetectorInputError("choose either a single source context or a source review plan")
     if source_plan is not None:
@@ -90,7 +124,8 @@ def run_batch(
             if binding is not None:
                 finding["execution"]["source_context_hmac_sha256"] = binding.context.context_hmac_sha256
     report["execution"] = {
-        **preview_batch(prepared, plan, configs, source_review=source_review, source_plan=source_plan),
+        **preview_batch(prepared, plan, configs, source_review=source_review, source_plan=source_plan,
+                        review_profile=review_profile, selection_strategy=selection_strategy),
         **batch.summary(),
     }
     return seal_assessment_report(report, key)

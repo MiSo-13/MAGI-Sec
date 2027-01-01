@@ -12,26 +12,17 @@ from magi_sec.application.review import decode_object
 from magi_sec.domain.project_policy import STATUSES, evaluate_project_policy
 
 from .artifact_codec import HEX_DIGEST, canonical_json, keyed_digest
-from .assessment_compare import Snapshot, load_snapshot, match_prepared_snapshot, participant_metadata
+from .assessment_compare import load_snapshot, match_prepared_snapshot, participant_metadata
+from .assessment_metadata import TOOL_SEVERITIES, load_reported_severities
 from .assessment_workspace import (
     MAX_ARTIFACT, MAX_CANDIDATES, MAX_SOURCES, _candidate_id,
-    load_prepared_assessment, read_verified_source_report,
+    load_prepared_assessment,
 )
 from .detector_import import TOOLS
 from .document_io import read_document, write_new_document
 
 POLICY_SCHEMA = "magi-project-policy/1"
 RESULT_SCHEMA = "magi-project-policy-result/1"
-_COMMON_SEVERITIES = frozenset({"unknown", "low", "medium", "high", "critical"})
-TOOL_SEVERITIES = {
-    "nuclei": _COMMON_SEVERITIES | {"info"},
-    "semgrep": _COMMON_SEVERITIES | {"error", "warning", "info", "inventory", "experiment"},
-    "trivy": _COMMON_SEVERITIES,
-    "gitleaks": frozenset({"unknown"}),
-    "trivy-config": _COMMON_SEVERITIES,
-    "checkov": _COMMON_SEVERITIES,
-    "source-review": _COMMON_SEVERITIES,
-}
 
 
 def _fields(value: object, required: set[str], optional: set[str] | None = None) -> dict:
@@ -111,26 +102,6 @@ def parse_policy(raw: bytes) -> dict:
     return policy
 
 
-def _reported_severities(run_dir: Path, snapshot: Snapshot) -> dict[str, tuple[str, ...]]:
-    result = {}
-    for source_id, source in snapshot.sources.items():
-        if source["state"] == "FAILED":
-            continue
-        data = read_verified_source_report(run_dir, source)
-        for candidate in data["candidates"]:
-            ident = _candidate_id(candidate.get("candidate_id"))
-            labels = candidate.get("reported_severities")
-            allowed = TOOL_SEVERITIES[source["tool"]]
-            if (ident in result or ident not in snapshot.findings
-                    or snapshot.findings[ident]["source_id"] != source_id
-                    or not isinstance(labels, list) or len(labels) > len(allowed)
-                    or any(not isinstance(label, str) or label not in allowed for label in labels)
-                    or len(set(labels)) != len(labels)):
-                raise DetectorInputError("invalid sealed candidate severity inventory")
-            result[ident] = tuple(sorted(labels))
-    if result.keys() != snapshot.findings.keys():
-        raise DetectorInputError("incomplete sealed candidate severity inventory")
-    return result
 
 
 def check_assessment_policy(
@@ -151,7 +122,7 @@ def check_assessment_policy(
     now = datetime.now(UTC)
     result = evaluate_project_policy(
         policy, snapshot.sources, snapshot.contexts, snapshot.findings,
-        _reported_severities(run_dir, snapshot),
+        load_reported_severities(run_dir, prepared),
         report_warnings=snapshot.report["has_warnings"] or prepared.manifest["has_warnings"],
         interrupted=execution is not None and execution["stop_reason"] != "NONE",
         evaluated_at=now,

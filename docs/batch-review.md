@@ -34,6 +34,15 @@ does not authorize any subsequent transfer. A live invocation repeats the
 integrity and budget checks; confirm it uses the same reviewed bundle and
 selection. The seal is not a proof of authorization or scanner origin.
 
+## Optional review effort presets
+
+Omit explicit selection with `--mode light` to preview a small deterministic
+triage selection (default nine sessions); `--mode deep` defaults to all
+candidates (96 sessions; refuses if over budget). Explicit selections or
+budget options override the presets, and all three roles and existing transfer
+approval rules apply. Other prepared candidates remain unreviewed in the
+report. See the [review modes guide (Korean)](review-modes.ko.md).
+
 ## Run only after approving data transfer
 
 Use the isolated native Linux clients and credentials described in the
