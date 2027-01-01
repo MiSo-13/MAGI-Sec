@@ -101,6 +101,14 @@ after explicit approval; the default remains metadata-only. [Optional
 ast-grep structural search](docs/codegraph.ko.md#선택-구문-기반-탐색-ast-grep)
 extracts coordinates without executing third-party tools inside MAGI.
 
+**Incremental Git discovery:** [Git diff context (Korean)](docs/git-diff-review.ko.md)
+uses `source-context --git-diff` with an operator-provided zero-context patch
+and the approved current snapshot. It checks new-side line bytes and selects
+only changed lines plus bounded surrounding context without running Git,
+applying a patch or transmitting removed text. Skipped changes are counted
+and discovery always remains partial. Actual model token/cost savings
+are not yet measured.
+
 **Multiple source candidates:** [Source review plans (Korean)](docs/source-review-plan.ko.md)
 automatically select bounded surrounding lines for each previously anchored
 candidate, seal a private batch plan, and preview total application prompt

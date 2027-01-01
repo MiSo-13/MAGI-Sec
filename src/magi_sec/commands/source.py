@@ -29,6 +29,9 @@ from magi_sec.adapters.source_context import (
     parse_selection,
     stage_graph_sources,
 )
+from magi_sec.adapters.git_diff_context import (
+    DEFAULT_DIFF_SURROUNDING_LINES, build_git_diff_context, read_git_diff,
+)
 from magi_sec.adapters.source_review_plan import (
     DEFAULT_MAX_PROMPT_BYTES,
     DEFAULT_SURROUNDING_LINES,
@@ -102,6 +105,19 @@ def _source_context(args: argparse.Namespace) -> int:
         scope = parse_artifact_scope(read_document(args.scope), "source")
         if os.path.lexists(args.output):
             raise DetectorInputError("context output already exists")
+        if args.git_diff is not None:
+            context, summary = build_git_diff_context(
+                read_git_diff(args.git_diff), read_document(args.snapshot), args.project_root, scope, key,
+                surrounding_lines=(args.surrounding_lines if args.surrounding_lines is not None
+                                   else DEFAULT_DIFF_SURROUNDING_LINES),
+                max_bytes=args.max_bytes,
+            )
+            if context is not None:
+                write_new_document(args.output, encode_context(context))
+            print(json.dumps(summary, indent=2))
+            return 3 if summary["has_warnings"] else 0
+        if args.surrounding_lines is not None:
+            raise DetectorInputError("--surrounding-lines requires --git-diff")
         if args.ast_grep_json is not None:
             ranges = parse_ast_grep_selection(read_document(args.ast_grep_json))
         elif args.selection is not None:
@@ -221,6 +237,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     selection.add_argument("--range", action="append", help="Exact path:start-end; repeat to select more.")
     selection.add_argument("--selection", type=Path, help="Portable source selection JSON.")
     selection.add_argument("--ast-grep-json", type=Path, help="Bounded read-only ast-grep JSON matches; coordinates only.")
+    selection.add_argument("--git-diff", type=Path, help="Bounded operator-generated Git zero-context patch.")
+    context.add_argument("--surrounding-lines", type=int, help="Git diff context lines per side (default 3, maximum 50).")
     context.add_argument("--max-bytes", type=int, default=DEFAULT_SOURCE_BYTES)
     context.add_argument("--output", required=True, type=Path)
     context.set_defaults(handler=_source_context)

@@ -97,6 +97,12 @@ magi-sec run --request examples/manual-review/request.json --client codex --allo
 선택하고 전송 전에 역할별 프롬프트 바이트를 확인·승인합니다.
 [소스 기반 독립 리뷰](docs/source-context-review.ko.md)
 
+**Git 변경 코드 증분 탐색:** `source-context --git-diff`는 직접 생성한
+Git 패치에서 승인된 현재 스냅샷의 변경 줄과 주변 문맥만 선택하여
+기존 탐색 흐름으로 연결합니다. Git 실행이나 패치 적용 없이 새 쪽
+바이트를 검증하며, 누락을 집계하고 부분 탐색으로 유지합니다.
+[Git 증분 탐색 가이드 및 프롬프트 바이트 측정](docs/git-diff-review.ko.md)
+
 **여러 소스 후보 일괄 검증:** `source-review-plan`은 기존 승인
 스냅샷과 후보 파일에서 후보별 주변 소스 줄을 자동 선택하고, 하나의
 봉인 계획과 전체 프롬프트 바이트 예산을 생성합니다.

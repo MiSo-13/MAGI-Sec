@@ -184,6 +184,7 @@ def encode_context(context: SourceContext) -> bytes:
 def _context_from_verified_files(
     snapshot: SourceSnapshot, captured: dict[str, bytes], key: bytes,
     ranges: tuple[LineRange, ...], *, max_bytes: int = DEFAULT_SOURCE_BYTES,
+    allow_complete_selection: bool = True,
 ) -> SourceContext:
     """Internal helper: use bytes obtained by verify_source_snapshot, not tool output."""
     if type(max_bytes) is not int or not 1 <= max_bytes <= MAX_SOURCE_BYTES:
@@ -205,7 +206,7 @@ def _context_from_verified_files(
             if used > max_bytes:
                 raise DetectorInputError("source context byte budget exceeded")
             slices.append(ContextSlice(path, item.start_line, item.end_line, selected.decode("utf-8")))
-    complete = all(file.line_count == 0 or by_file.get(file.path) == [
+    complete = allow_complete_selection and all(file.line_count == 0 or by_file.get(file.path) == [
         LineRange(file.path, 1, file.line_count)] for file in snapshot.files)
     body = {"schema_version": CONTEXT_SCHEMA, "scope_id": snapshot.scope_id,
             "snapshot_hmac_sha256": snapshot.snapshot_hmac_sha256,
