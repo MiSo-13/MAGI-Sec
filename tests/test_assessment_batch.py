@@ -9,7 +9,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from magi_sec.adapters.assessment_batch import plan_batch, run_batch
+from magi_sec.adapters.assessment_batch import plan_batch, preview_batch, run_batch
+from magi_sec.adapters.assessment_checkpoint import AssessmentCheckpoint
+from magi_sec.adapters.local_cli import build_prompt
 from magi_sec.adapters.assessment_workflow import inspect_assessment
 from magi_sec.adapters.assessment_workspace import load_prepared_assessment, prepare_assessment
 from magi_sec.application.detector_identity import DetectorInputError
@@ -76,6 +78,13 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(plan["planned_sessions"], 24)
         self.assertEqual(plan["roles"]["MAGI-03"]["client"], "claude")
         self.assertFalse(plan["billing_limit_enforced"])
+        workload = plan["prompt_workload"]
+        self.assertEqual(workload["planned"]["role_sessions"], 24)
+        self.assertEqual(workload["planned"]["by_client"]["codex"]["role_sessions"], 16)
+        self.assertEqual(workload["planned"]["by_client"]["claude"]["role_sessions"], 8)
+        self.assertFalse(workload["provider_usage_measured"])
+        self.assertNotIn("resume_eligible", workload)
+        self.assertNotIn("dispatched_attempts", workload)
         factory.assert_not_called()
 
     def test_consent_required_before_client_construction(self):
@@ -118,6 +127,12 @@ class BatchTests(unittest.TestCase):
         calls = self.clients[Client.CODEX].calls + self.clients[Client.CLAUDE].calls
         self.assertEqual(len({call[2] for call in calls}), 24)
         self.assertEqual(report["execution"]["dispatched_sessions"], 24)
+        workload = report["execution"]["prompt_workload"]
+        self.assertEqual(workload["planned"], workload["dispatched_attempts"])
+        for client, adapter in self.clients.items():
+            size = sum(len(build_prompt(request, role, run_id)) for request, role, run_id, _ in adapter.calls)
+            self.assertEqual(workload["dispatched_attempts"]["by_client"][client.value]["application_prompt_bytes"],
+                             size)
         self.assertEqual(report["counts"]["finding_statuses"]["POTENTIAL"], 8)
         self.assertEqual(report["counts"]["finding_statuses"]["CONFIRMED"], 0)
         self.assertEqual(report["session_isolation"], "not_attested")
@@ -176,6 +191,12 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(code, 130)
         self.assertEqual(report["execution"]["stop_reason"], "CANCELLED")
         self.assertEqual(report["execution"]["dispatched_sessions"], 2)
+        workload = report["execution"]["prompt_workload"]
+        self.assertEqual(workload["planned"]["role_sessions"], 24)
+        self.assertEqual(workload["dispatched_attempts"]["role_sessions"], 2)
+        self.assertEqual(workload["dispatched_attempts"]["application_prompt_bytes"],
+                         sum(len(build_prompt(request, role, run_id))
+                             for request, role, run_id, _ in self.clients[Client.CODEX].calls))
         self.assertEqual(report["counts"]["participant_states"]["CANCELLED"], 23)
 
     def test_adapter_reported_cancellation_stops_current_and_next_candidates(self):
@@ -202,6 +223,8 @@ class BatchTests(unittest.TestCase):
                 code, report, _ = self.invoke([*selection, "--allow-provider-transfer"])
                 self.assertEqual(code, 3)
                 self.assertEqual(report["execution"]["planned_sessions"], 0)
+                self.assertEqual(report["execution"]["prompt_workload"]["planned"]["application_prompt_bytes"], 0)
+                self.assertEqual(report["execution"]["prompt_workload"]["dispatched_attempts"]["role_sessions"], 0)
                 self.assertEqual(report["coverage"], "NOT_ATTESTED")
             factory.assert_not_called()
 
@@ -234,6 +257,8 @@ class BatchTests(unittest.TestCase):
             code, output, _ = self.invoke(["--all-candidates", "--allow-provider-transfer", "--format", "markdown"])
         self.assertEqual(code, 0)
         self.assertIn("24/24 sessions dispatched", output)
+        self.assertIn("Application prompt bytes:", output)
+        self.assertIn("not measured provider tokens, requests or charges", output)
         self.assertIn("Coverage NOT_ATTESTED", output)
         self.assertNotIn("PRIVATE-", output)
 
@@ -474,6 +499,11 @@ class BatchTests(unittest.TestCase):
             recovery = preview["checkpoint"]["recovery"]
             self.assertEqual(recovery["max_new_session_attempts"], 1)
             self.assertEqual(recovery["completed_roles_to_reuse"], 2)
+            workload = preview["prompt_workload"]
+            self.assertEqual(workload["resume_eligible"]["role_sessions"], 1)
+            self.assertEqual(workload["excluded_from_resume"]["role_sessions"], 2)
+            self.assertEqual(workload["resume_eligible"]["application_prompt_bytes"],
+                             workload["planned"]["by_client"]["claude"]["application_prompt_bytes"])
             self.assertEqual(recovery["incomplete_candidates"], [{
                 "candidate_id": self.ids[0], "completed_roles_to_reuse": ["MAGI-01", "MAGI-02"],
                 "remaining_roles": [{"role": "MAGI-03", "state": "AUTH_FAILED", "attempts_used": 1,
@@ -496,6 +526,9 @@ class BatchTests(unittest.TestCase):
             checkpoint = second["execution"]["checkpoint"]
             self.assertEqual((checkpoint["completed_roles"], checkpoint["reused_roles"], checkpoint["total_attempts"]), (3, 2, 4))
             self.assertEqual(second["execution"]["dispatched_sessions"], 1)
+            second_workload = second["execution"]["prompt_workload"]
+            self.assertEqual(second_workload["resume_eligible"], workload["resume_eligible"])
+            self.assertEqual(second_workload["dispatched_attempts"], workload["resume_eligible"])
             self.assertEqual(factory.call_count, 1)
             self.assertEqual(factory.call_args.args[0], Client.CLAUDE)
             self.assertEqual(len(self.clients[Client.CODEX].calls), 2)
@@ -518,6 +551,8 @@ class BatchTests(unittest.TestCase):
                                            checkpoint["checkpoint_hmac_sha256"]])
             self.assertEqual(code, 3, err)
             self.assertEqual(third["execution"]["dispatched_sessions"], 0)
+            self.assertEqual(third["execution"]["prompt_workload"]["resume_eligible"]["application_prompt_bytes"], 0)
+            self.assertEqual(third["execution"]["prompt_workload"]["dispatched_attempts"]["application_prompt_bytes"], 0)
             self.assertEqual(third["execution"]["checkpoint"]["reused_roles"], 3)
             code, done, err = self.invoke([*resume, "--dry-run"])
             self.assertEqual(code, 0, err)
@@ -648,4 +683,27 @@ class BatchTests(unittest.TestCase):
             self.assertEqual(remaining["next_action"], "REVIEW_TIMEOUT_AND_COST")
             self.assertFalse(recovery["billing_limit_enforced"])
             self.assertNotIn(self.ids[0], json.dumps(recovery))
+            factory.assert_not_called()
+
+
+    def test_workload_projection_does_not_change_original_checkpoint_binding(self):
+        prepared = load_prepared_assessment(self.bundle, KEY)
+        plan = plan_batch(prepared, candidate_ids=[self.ids[0]], all_candidates=False,
+                          max_sessions=3, max_seconds=600, session_timeout=120)
+        configs = {role: ParticipantConfig(Client.CLAUDE if role is ParticipantRole.AUDITOR else Client.CODEX)
+                   for role in ParticipantRole}
+        preview = preview_batch(prepared, plan, configs)
+        self.assertNotIn("prompt_workload", preview)
+        path = self.bundle.parent / "checkpoint"
+        checkpoint = AssessmentCheckpoint(path, KEY, preview,
+            tuple(request for _, request in prepared.requests), {client: None for client in Client})
+        with checkpoint.open(resume=False, dry_run=False):
+            seal = checkpoint.seal
+        before = (path / "state.json").read_bytes()
+        with self.factory() as factory:
+            code, output, err = self.invoke([*self._checkpoint_args(resume=True), "--dry-run"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(output["checkpoint"]["checkpoint_hmac_sha256"], seal)
+            self.assertEqual(output["prompt_workload"]["planned"], output["prompt_workload"]["resume_eligible"])
+            self.assertEqual((path / "state.json").read_bytes(), before)
             factory.assert_not_called()

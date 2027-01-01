@@ -108,6 +108,8 @@ class SourceReviewContextTests(unittest.TestCase):
         self.assertEqual(data["planned_sessions"], 3)
         self.assertEqual(data["transfer"], "normalized_request_and_approved_source_slices")
         self.assertEqual(data["source_review"]["context_hmac_sha256"], self.context.context_hmac_sha256)
+        self.assertEqual(data["prompt_workload"]["planned"]["application_prompt_bytes"],
+                         data["source_review"]["planned_prompt_bytes"])
         self.assertNotIn(SOURCE, out)
         self.assertNotIn("selected_line_two", out)
         factory.assert_not_called()
@@ -121,6 +123,9 @@ class SourceReviewContextTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 3)
         self.assertEqual([c[0].value for c in self.calls], ["codex", "codex", "claude"])
         self.assertEqual(len({c[5] for c in self.calls}), 3)
+        workload = report["execution"]["prompt_workload"]
+        self.assertEqual(workload["planned"]["application_prompt_bytes"], sum(len(c[1]) for c in self.calls))
+        self.assertEqual(workload["planned"], workload["dispatched_attempts"])
         for _, prompt, _, data, role, _ in self.calls:
             self.assertEqual(data["source_review_context"]["slices"], [
                 {"path": SOURCE, "start_line": 2, "end_line": 3,

@@ -173,6 +173,11 @@ unreviewed rather than passing. These are workload defaults, not billing
 limits, coverage or verified safety. Organizational policy is optional.
 See the [review modes guide (Korean)](docs/review-modes.ko.md).
 
+The offline preview's `prompt_workload` shows exact application prompt bytes
+by client, oversized roles and, on checkpoint resume, the eligible workload.
+Compare Light, Deep and custom profiles before granting transfer consent;
+these numbers are not measured provider tokens or billing.
+
 ### Save a custom review profile
 
 ```bash

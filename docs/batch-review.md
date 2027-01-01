@@ -34,6 +34,32 @@ does not authorize any subsequent transfer. A live invocation repeats the
 integrity and budget checks; confirm it uses the same reviewed bundle and
 selection. The seal is not a proof of authorization or scanner origin.
 
+### Inspect the application prompt workload
+
+`prompt_workload.planned` in the dry-run (also under
+`assessment-start.preview`) reports the number and exact UTF-8 byte size of
+the application prompts MAGI constructs for the selected roles, including
+`by_client` totals and `max_single_prompt_bytes`. It applies to metadata-only,
+single source-context and multi-candidate source-plan reviews. The source
+plan's existing byte counts are included, not an additional workload.
+`transport_prompt_limit_bytes` shows the existing 128 KiB per-prompt adapter
+limit; `over_transport_limit_roles` and `oversized_roles` identify
+prompts exceeding it. Narrow the authorized source selection or revise the
+plan before approving execution; the adapter's existing limit is unchanged.
+
+A resume preview additionally reports `resume_eligible` and
+`excluded_from_resume`: completed and attempt-exhausted roles are both
+excluded, so this difference is not necessarily a cost saving. The sealed
+hosted report includes the same data in `execution.prompt_workload` plus
+`dispatched_attempts`, the planned prompt sizes associated with roles
+that entered the adapter in this invocation (including failed attempts).
+Markdown reports summarize these counts. They are not measured network
+traffic, provider tokens, requests or charges. Provider-side prompt
+augmentation, output, caching and internal retries are not measured;
+no token or spending cap is enforced by this accounting. No raw prompt
+is retained by the measurement, and existing checkpoint bindings and
+transfer approvals are unchanged.
+
 ## Optional review effort presets
 
 Omit explicit selection with `--mode light` to preview a small deterministic

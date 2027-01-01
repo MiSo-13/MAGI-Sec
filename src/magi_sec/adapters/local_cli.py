@@ -19,6 +19,7 @@ from .process import ProcessResult, bounded_process
 from .sandbox import PRIVATE_ENV, inspect_native_executable, sandbox_argv
 
 PROBE_TIMEOUT = 8
+MAX_HOSTED_PROMPT_BYTES = MAX_INPUT_BYTES * 2
 # The isolated CLI must know every required feature toggle; unknown flags fail
 # closed instead of being ignored or retried using a less restrictive command.
 CODEX_DISABLED = (
@@ -351,7 +352,7 @@ class LocalCLIAdapter:
         credentials = _credentials(self.client)
         if not credentials:
             return StructuredResult(AssessmentState.AUTH_FAILED, diagnostic="credential_missing")
-        if (len(prompt) > MAX_INPUT_BYTES * 2 or _contains_credential(prompt, credentials)
+        if (len(prompt) > MAX_HOSTED_PROMPT_BYTES or _contains_credential(prompt, credentials)
                 or any(json.dumps(secret, ensure_ascii=True)[1:-1].encode("ascii") in prompt
                        for secret in credentials.values())):
             return StructuredResult(AssessmentState.INVALID, diagnostic="prompt_limit_or_credential")

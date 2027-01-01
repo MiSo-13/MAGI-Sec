@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import sys
 
+from magi_sec.adapters.prompt_workload import measure_prompt_workload
 from magi_sec.adapters.assessment_workspace import (
     PLAN_SCHEMA,
     PreparedAssessment,
@@ -260,6 +261,9 @@ def _assessment_start(args: argparse.Namespace) -> int:
                 prepared, plan, settings.configs, review_profile=settings.mode,
                 selection_strategy=strategy, custom_profile=settings.profile_ref,
             )
+            workload = measure_prompt_workload(tuple(request for _, request in prepared.requests),
+                                               plan.candidate_ids, settings.configs, preview)
+            preview["prompt_workload"] = workload.summary()
             summary = assessment_start_summary(prepared, preview=preview)
     except DetectorInputError as exc:
         print(f"magi-sec: {exc}", file=sys.stderr)
@@ -351,14 +355,19 @@ def _assessment_run(args: argparse.Namespace) -> int:
         if args.dry_run:
             output = preview_batch(prepared, plan, settings.configs, source_review=source_review, source_plan=source_plan,
                                    review_profile=settings.mode, selection_strategy=strategy, custom_profile=settings.profile_ref)
+            requests = tuple(request for _, request in prepared.requests)
+            workload = measure_prompt_workload(requests, plan.candidate_ids, settings.configs, output)
+            eligible = None
             if checkpoint_path is not None:
-                checkpoint = AssessmentCheckpoint(
-                    checkpoint_path, key, output, tuple(request for _, request in prepared.requests), executables,
-                )
+                # The original execution plan remains the checkpoint binding.
+                # Add derived display fields only after constructing the checkpoint.
+                checkpoint = AssessmentCheckpoint(checkpoint_path, key, output, requests, executables)
                 with checkpoint.open(resume=resume, dry_run=True):
                     output["checkpoint"] = checkpoint.summary()
                     if resume:
                         output["checkpoint"]["recovery"] = checkpoint.recovery_preview()
+                        eligible = workload.eligible_keys(requests, checkpoint)
+            output["prompt_workload"] = workload.summary(resume_eligible=eligible)
             sys.stdout.write(json.dumps(output, ensure_ascii=True, indent=2) + "\n")
             return 3 if source_plan is not None and source_plan.relation_warnings else 0
         action = "resuming" if resume else "reviewing"

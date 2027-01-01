@@ -35,6 +35,9 @@ permission to execute security tools.
    `assessment-run --dry-run`; never overwrite or reprepare it silently.
    Explain source warnings, skipped/unselected candidates, provider choice,
    session/time budgets, and the specific next action shown by the CLI.
+   Use `prompt_workload` to explain application prompt bytes by client and
+   oversized roles before approval. These are not measured provider tokens,
+   network traffic or charges.
 4. **Decide whether to review.** A preview is not permission to transfer data.
    For hosted review, separately obtain explicit authorization for the exact
    selected provider(s), candidate requests and usage costs. Recompute the
@@ -48,6 +51,8 @@ permission to execute security tools.
    `checkpoint.recovery.max_new_session_attempts`, remaining, in-flight and
    exhausted roles and possible repeated charges. Count prior completed roles
    as reused; never treat an attempt bound as a token or spending cap.
+   Explain `prompt_workload.resume_eligible` separately from the original
+   planned workload; exclusions include exhausted as well as completed roles.
    Obtain explicit fresh transfer consent and the exact `--approved-checkpoint`
    seal (and all source/profile approvals) before live resume. Never edit,
    roll back, combine, or automatically retry checkpoint state.

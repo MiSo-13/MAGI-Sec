@@ -163,6 +163,8 @@ class SourceReviewPlanTests(unittest.TestCase):
             preview = json.loads(out)
             self.assertEqual(preview["candidate_ids"], self.ids)
             self.assertEqual(preview["source_review_plan"], summary)
+            self.assertEqual(preview["prompt_workload"]["planned"]["application_prompt_bytes"],
+                             summary["planned_prompt_bytes"])
             factory.assert_not_called()
 
     def test_batch_dispatch_separate_candidate_contexts_and_private_reports(self):
@@ -177,6 +179,11 @@ class SourceReviewPlanTests(unittest.TestCase):
         self.assertEqual(report["counts"]["finding_statuses"]["POTENTIAL"], 2)
         self.assertEqual(report["counts"]["finding_statuses"]["CONFIRMED"], 0)
         self.assertEqual(sum(len(call[1]) for call in self.calls), summary["planned_prompt_bytes"])
+        workload = report["execution"]["prompt_workload"]
+        self.assertEqual(workload["planned"], workload["dispatched_attempts"])
+        for client, totals in workload["dispatched_attempts"]["by_client"].items():
+            self.assertEqual(totals["application_prompt_bytes"],
+                             sum(len(prompt) for used, prompt, *_ in self.calls if used.value == client))
         for client, prompt, data, role, run_id in self.calls:
             target = data["source_review_context"]["target"]["path"]
             self.assertIn(b"FIRST-TARGET" if target == FIRST else b"SECOND-TARGET", prompt)

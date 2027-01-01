@@ -132,6 +132,11 @@ magi-sec assessment-run --run-dir runs/synthetic-assessment --mode deep --client
 않습니다. 기업 정책 파일은 선택 기능이며, 기존 명시적 예산 옵션도
 그대로 사용 가능합니다. [Light/Deep 사용 가이드](docs/review-modes.ko.md)
 
+오프라인 미리보기의 `prompt_workload`에서 AI별 애플리케이션 프롬프트
+바이트, 크기 제한 초과 역할, 체크포인트 재개 시 남은 작업량을 확인합니다.
+Light/Deep/사용자 정의 설정을 비교할 수 있지만 실제 공급자 토큰·요금은
+측정하지 않습니다.
+
 ### 나만의 점검 설정 저장
 
 ```bash
