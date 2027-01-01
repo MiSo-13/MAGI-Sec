@@ -188,6 +188,44 @@ class SourceReviewPlanTests(unittest.TestCase):
         for forbidden in (FIRST, SECOND, "FIRST-TARGET", "SECOND-TARGET", "PRIVATE-ROLE-VOTE", KEY.hex()):
             self.assertNotIn(forbidden, out + err)
 
+    def test_handoff_exports_only_opt_in_sealed_candidate_locations(self):
+        summary = self.create_plan()
+        with self.factory():
+            code, out, err = self.invoke(self.run_args() + ["--allow-provider-transfer",
+                "--approved-context-plan", summary["plan_hmac_sha256"]])
+        self.assertEqual(code, 0, err)
+        saved = self.root / "report.json"
+        saved.write_text(out)
+        base_args = ["assessment-handoff", "--report", str(saved), "--run-dir", str(self.bundle)]
+        private = self.root / "handoff.json"
+        code, out, err = self.invoke(base_args + ["--output", str(private)])
+        self.assertEqual(code, 0, err)
+        for path in (FIRST, SECOND):
+            self.assertNotIn(path, private.read_text() + out + err)
+        located = self.root / "located.json"
+        code, out, err = self.invoke(base_args + ["--output", str(located), "--include-source-locations",
+                                                 "--source-review-plan", str(self.plan_path)])
+        self.assertEqual(code, 0, err)
+        result = json.loads(located.read_text())
+        self.assertEqual(result["location_plan_hmac_sha256"], summary["plan_hmac_sha256"])
+        self.assertEqual({f["location"]["path"] for f in result["findings"]}, {FIRST, SECOND})
+        for f in result["findings"]:
+            self.assertEqual(f["location"]["start_line"], 3)
+            self.assertEqual(f["location"]["end_line"], 3)
+            self.assertEqual(f["guidance_basis"], "DECLARED_CWE")
+        for forbidden in ("FIRST-TARGET", "PRIVATE-ROLE-VOTE", KEY.hex(), str(self.root)):
+            self.assertNotIn(forbidden, located.read_text() + out + err)
+        for path in (FIRST, SECOND):
+            self.assertNotIn(path, out + err)
+        bad_plan = json.loads(self.plan_path.read_text())
+        bad_plan["plan_hmac_sha256"] = "0" * 64
+        self.plan_path.write_text(json.dumps(bad_plan))
+        rejected = self.root / "rejected.json"
+        code, _, _ = self.invoke(base_args + ["--output", str(rejected), "--include-source-locations",
+                                              "--source-review-plan", str(self.plan_path)])
+        self.assertEqual(code, 2)
+        self.assertFalse(rejected.exists())
+
     def test_approval_and_budget_fail_before_client(self):
         summary = self.create_plan()
         with self.factory() as factory:

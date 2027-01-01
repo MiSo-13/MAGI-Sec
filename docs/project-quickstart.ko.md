@@ -171,6 +171,8 @@ magi-sec assessment-run \
   위 명령의 `--dry-run`을 `--allow-provider-transfer`로 변경하고
   개인 디렉터리에 JSON 결과를 저장합니다. 세션 제한은 금액 제한이
   아닙니다. 실제 모델 호환성은 아직 검증해야 합니다.
+- 개발자 작업 목록: 원래 준비 디렉터리와 봉인된 JSON 결과를 사용하여
+  [assessment-handoff](assessment-handoff.ko.md)로 검토 우선순위·미완료 역할·근거 참조·조건부 수정 안내를 생성합니다. 자동 수정·스캔·외부 전송은 하지 않습니다.
 - 재검증: 동일한 평가 ID·소스 ID·승인 범위·HMAC 키로 새
   라운드를 준비하고 별도 JSON 결과를 보관합니다.
   [assessment-compare](assessment-retest.md)로 이전 결과와 비교합니다.

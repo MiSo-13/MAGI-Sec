@@ -62,6 +62,10 @@ permission to execute security tools.
    candidates instead of rerunning them blindly. A new subset run is a
    separate report, not a combination of earlier votes. Use
    `assessment-policy` only when an operator-managed policy is requested;
+   Use `assessment-handoff` with the original prepared bundle and sealed
+   report when a developer review queue is requested. Keep source locations
+   private unless separately approved with the matching sealed plan. Its
+   priority and conditional guidance are not validated risk or remediation.
    SARIF export, retest and remediation are separate optional steps. Report
    what was checked, which sources and candidates were missed, evidence
    limitations, next actions, and whether the result remains unverified.
