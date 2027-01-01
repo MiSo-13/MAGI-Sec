@@ -8,9 +8,8 @@ from pathlib import Path
 from urllib.parse import quote
 
 from magi_sec.application.detector_identity import DetectorInputError
-from magi_sec.domain.models import AssessmentState, DecisionReason, Verdict
 
-from .assessment_compare import Snapshot, load_snapshot
+from .assessment_compare import Snapshot, load_snapshot, match_prepared_snapshot, participant_metadata
 from .assessment_workspace import MAX_ARTIFACT, load_prepared_assessment
 from .document_io import write_new_document
 from .source_context import LineRange
@@ -21,48 +20,10 @@ SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 SOURCE_ROOT_ID = "%SRCROOT%"
 
 
-def _participant_metadata(finding: dict) -> tuple[list[dict], dict]:
-    """Project only known enums; never forward model prose or arbitrary properties."""
-    participants = []
-    counts = Counter(vulnerable=0, not_detected=0, abstain=0, failed=0, missing=0)
-    for item in sorted(finding["participants"], key=lambda row: row["role"]):
-        state, verdict = AssessmentState(item["state"]), item.get("verdict")
-        if state is AssessmentState.COMPLETED:
-            if not isinstance(verdict, str) or verdict not in tuple(Verdict):
-                raise DetectorInputError("invalid SARIF participant verdict")
-            counts[verdict.lower()] += 1
-        else:
-            if verdict is not None:
-                raise DetectorInputError("non-completed SARIF participant cannot vote")
-            counts["failed"] += 1
-        participants.append({"role": item["role"], "state": state.value, "verdict": verdict})
-    votes = finding.get("votes")
-    if (not isinstance(votes, dict) or set(votes) != set(counts)
-            or any(type(votes[k]) is not int or votes[k] != count for k, count in counts.items())):
-        raise DetectorInputError("invalid SARIF vote inventory")
-    if finding.get("reason") not in tuple(DecisionReason):
-        raise DetectorInputError("invalid SARIF decision reason")
-    return participants, dict(counts)
-
-
 def _plan_locations(snapshot: Snapshot, run_dir: Path, plan_path: Path, key: bytes) -> dict[str, LineRange]:
     """Reverify the plan against the original prepared inventory and report."""
     prepared = load_prepared_assessment(run_dir, key)
-    manifest = prepared.manifest
-    if (any(snapshot.report[field] != manifest[field]
-            for field in ("assessment_id", "round_id", "manifest_hmac_sha256"))
-            or snapshot.sources != prepared.sources
-            or snapshot.contexts != prepared.source_contexts):
-        raise DetectorInputError("SARIF location plan assessment does not match report")
-    requests = {request.candidate.candidate_id: (source_id, request.candidate)
-                for source_id, request in prepared.requests}
-    if set(requests) != set(snapshot.findings):
-        raise DetectorInputError("SARIF report candidate inventory does not match assessment")
-    for ident, (source_id, candidate) in requests.items():
-        finding = snapshot.findings[ident]
-        if (finding["source_id"] != source_id or finding["scope_id"] != candidate.scope_id
-                or finding["asset"] != candidate.asset or finding["weakness"] != candidate.weakness):
-            raise DetectorInputError("SARIF location plan candidate does not match report")
+    match_prepared_snapshot(snapshot, prepared)
     plan = load_source_review_plan(read_source_review_plan(plan_path), prepared, key)
     return {binding.request.candidate.candidate_id: binding.target for binding in plan.bindings}
 
@@ -110,7 +71,7 @@ def export_assessment_sarif(
     results = []
     statuses: Counter = Counter()
     for ident, finding in sorted(snapshot.findings.items()):
-        participants, votes = _participant_metadata(finding)
+        participants, votes = participant_metadata(finding)
         status, weakness = finding["status"], finding["weakness"]
         statuses[status] += 1
         result = {

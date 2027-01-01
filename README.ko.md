@@ -212,6 +212,22 @@ magi-sec assessment-sarif --report runs/assessment-report.json \
 GitHub의 실제 경고 등록 호환성은 아직 검증하지 않았습니다.
 [사용 방법 및 제한사항](docs/assessment-sarif.ko.md)
 
+## 기업·프로젝트별 보안 정책 평가
+
+```bash
+magi-sec assessment-policy --report runs/assessment-report.json \
+  --run-dir runs/assessment --policy examples/project-policy.json \
+  --output runs/policy-result.json
+```
+
+프로젝트에서 필수 탐지 도구와 승인 스코프, 도구·규칙 버전 및 관찰 시각 제한,
+후보 상태별 허용 개수, 도구가 신고한 심각도 차단 기준, 만료일이 있는 후보 예외를
+설정합니다. 봉인된 보고서와 원본 평가 디렉터리를 함께 검증하고, 조직의 정책
+평가 결과를 별도 JSON으로 저장합니다. 3개 에이전트의 판정은 변경하지 않습니다.
+종료 코드 0은 조직 정책 충족일 뿐 보안 안전을 증명하지 않으며, 3은 정책 차단,
+2는 입력·검증 실패입니다. 새로운 CI 작업이나 외부 호출은 없습니다.
+[정책 설정 및 운영 방법](docs/project-policy.ko.md)
+
 ## 다양한 보안 도구의 기존 점검 결과 가져오기
 
 `magi-sec scan-import`는 아래 도구의 승인된 결과를 공통 보고서와 MAGI 리뷰 요청으로 변환합니다.

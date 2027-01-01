@@ -322,6 +322,17 @@ def _verify_digest(path: Path, expected: object, limit: int) -> bytes:
     return raw
 
 
+
+def read_verified_source_report(directory: Path, entry: dict) -> dict:
+    """Recheck sealed detector bytes when a consumer needs candidate metadata."""
+    ident = safe_label(entry.get("source_id"))
+    _directory(directory / "sources")
+    raw = _verify_digest(directory / "sources" / f"{ident}.json", entry.get("report_sha256"), MAX_ARTIFACT)
+    data = _decode_json(raw)
+    if not isinstance(data, dict):
+        raise DetectorInputError("invalid sealed detector report")
+    return data
+
 def _load_manifest(directory: Path, key: bytes) -> dict:
     _directory(directory)
     data = _decode_json(read_assessment_document(directory / "manifest.json", MAX_MANIFEST))

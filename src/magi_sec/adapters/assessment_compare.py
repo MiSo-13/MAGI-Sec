@@ -14,10 +14,10 @@ from pathlib import Path
 
 from magi_sec.application.detector_identity import DetectorInputError, safe_label
 from magi_sec.domain.consensus import POLICY_VERSION
-from magi_sec.domain.models import AssessmentState, FindingStatus, ParticipantRole
+from magi_sec.domain.models import AssessmentState, DecisionReason, FindingStatus, ParticipantRole, Verdict
 
 from .assessment_workspace import (
-    MAX_CANDIDATES, MAX_SOURCES, REPORT_SCHEMA, _candidate_id,
+    MAX_CANDIDATES, MAX_SOURCES, REPORT_SCHEMA, PreparedAssessment, _candidate_id,
 )
 from .artifact_codec import (
     HEX_DIGEST, canonical_json, keyed_digest,
@@ -176,6 +176,49 @@ def load_snapshot(path: Path, key: bytes) -> Snapshot:
         raise DetectorInputError("assessment comparison candidate count mismatch")
     return Snapshot(report, sources, contexts, findings)
 
+
+
+def participant_metadata(finding: dict) -> tuple[list[dict], dict]:
+    """Project only known enums; never forward model prose or arbitrary properties."""
+    participants = []
+    counts = Counter(vulnerable=0, not_detected=0, abstain=0, failed=0, missing=0)
+    for item in sorted(finding["participants"], key=lambda row: row["role"]):
+        state, verdict = AssessmentState(item["state"]), item.get("verdict")
+        if state is AssessmentState.COMPLETED:
+            if not isinstance(verdict, str) or verdict not in tuple(Verdict):
+                raise DetectorInputError("invalid assessment participant verdict")
+            counts[verdict.lower()] += 1
+        else:
+            if verdict is not None:
+                raise DetectorInputError("non-completed assessment participant cannot vote")
+            counts["failed"] += 1
+        participants.append({"role": item["role"], "state": state.value, "verdict": verdict})
+    votes = finding.get("votes")
+    if (not isinstance(votes, dict) or set(votes) != set(counts)
+            or any(type(votes[k]) is not int or votes[k] != count for k, count in counts.items())):
+        raise DetectorInputError("invalid assessment vote inventory")
+    if finding.get("reason") not in tuple(DecisionReason):
+        raise DetectorInputError("invalid assessment decision reason")
+    return participants, dict(counts)
+
+
+def match_prepared_snapshot(snapshot: Snapshot, prepared: PreparedAssessment) -> None:
+    """Bind an authenticated report to its original verified prepared inventory."""
+    manifest = prepared.manifest
+    if (any(snapshot.report[field] != manifest[field]
+            for field in ("assessment_id", "round_id", "manifest_hmac_sha256"))
+            or snapshot.sources != prepared.sources
+            or snapshot.contexts != prepared.source_contexts):
+        raise DetectorInputError("prepared assessment does not match report")
+    requests = {request.candidate.candidate_id: (source_id, request.candidate)
+                for source_id, request in prepared.requests}
+    if set(requests) != set(snapshot.findings):
+        raise DetectorInputError("report candidate inventory does not match assessment")
+    for ident, (source_id, candidate) in requests.items():
+        finding = snapshot.findings[ident]
+        if (finding["source_id"] != source_id or finding["scope_id"] != candidate.scope_id
+                or finding["asset"] != candidate.asset or finding["weakness"] != candidate.weakness):
+            raise DetectorInputError("report candidate does not match assessment")
 
 def _source_delta(ident: str, baseline: Snapshot, current: Snapshot) -> dict:
     before, after = baseline.sources.get(ident), current.sources.get(ident)
