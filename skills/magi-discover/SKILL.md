@@ -23,8 +23,12 @@ not a sandbox or an authority to expand access.
    configure, grant permissions to, or sync an index automatically. Do not
    query an index of a broader repository, follow edges outside the approved
    paths, or treat graph suggestions as proof. Use only exact approved
-   path/line coordinates and verify the needed source lines directly. Without
-   an approved index, fall back to targeted reads of the same approved files.
+   path/line coordinates and verify the needed source lines directly. For
+   syntax-pattern search, optionally use an already installed, explicitly
+   approved ast-grep read-only query on the same isolated snapshot files
+   (no rewrite, no additional configuration). Use only match coordinates,
+   never tool output as evidence or a vote. If neither tool is approved,
+   fall back to targeted reads of the same approved files.
    Perform a read-only review of those files. Look for missing authentication,
    object/tenant-level authorization, unsafe handling of user-controlled data,
    sensitive-data exposure, unsafe defaults and trust-boundary violations.

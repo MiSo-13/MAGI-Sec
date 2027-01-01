@@ -65,6 +65,40 @@ MAGI-Sec은 자동 설치, MCP 서버 등록, 권한 부여, 자동 인덱싱,
 기존 설치를 개인 위치에 백업하고 신뢰한 최신 체크아웃에서 명시적으로
 재설치하세요. CodeGraph가 없어도 정확한 파일과 줄을 직접 선택하면 됩니다.
 
+## 선택: 구문 기반 탐색 ast-grep
+
+[ast-grep](https://github.com/ast-grep/ast-grep)은
+[MIT 라이선스](https://github.com/ast-grep/ast-grep/blob/main/LICENSE)의
+별도 오픈소스 AST(추상 구문 트리) 검색 도구입니다. CodeGraph가
+심볼과 관계를 찾는 데 유용하다면 ast-grep은 정규식보다 코드 문법을
+중심으로 관련 구문을 찾는 데 유용합니다. 조직에서 검토한 실행 파일이
+이미 설치되어 있을 때만 승인된 개인 복사본에서 읽기 전용으로 사용하세요.
+MAGI는 설치·실행·수정·MCP 등록을 자동화하지 않습니다.
+
+합성 소스에서 반환 구문 위치를 선택하는 예시입니다.
+
+```bash
+(cd runs/graph-source && ast-grep run --lang python -p 'return $VALUE' --json src/example.py) > runs/ast-matches.json
+magi-sec source-context \
+  --project-root examples/source-review/project \
+  --scope examples/source-review/scope.json \
+  --snapshot runs/source-snapshot.json \
+  --ast-grep-json runs/ast-matches.json \
+  --output runs/ast-context.json
+```
+
+[JSON 결과 형식](https://ast-grep.github.io/guide/tools/json.html)의
+상대 경로와 0부터 시작하는 줄/열을 MAGI의 1부터 시작하는 줄 범위로
+변환합니다. 종료 열이 0이면 이전 줄까지 선택합니다. 최대 64 KiB,
+1~64개 매치만 가져오고 경로와 줄 범위를 다시 스냅샷에서 검증합니다.
+검색 결과의 원문, 메타변수와 주변 문장은 전송하지 않습니다. 스냅샷 밖 파일,
+잘못된 좌표 또는 rewrite 필드가 들어간 결과는 거절합니다. 매치가 없는
+경우 보안성 증명이 아니며 다른 범위를 직접 선택할 수 있습니다.
+필요한 제어 흐름(예: 메서드 전체)은 다음 단계처럼 직접 줄 범위를
+넓혀 별도 컨텍스트를 생성하세요. 검색 자체나 매치 수는 취약점 판정이
+아닙니다. 원본 검색 결과도 민감 자료이며 실제 설치/실행 호환성은
+아직 검증되지 않았습니다.
+
 ## 3. 실제 줄 범위로 컨텍스트 생성
 
 그래프의 텍스트 전체는 전달하지 않습니다. 원본 스냅샷에 대해
@@ -158,8 +192,9 @@ magi-sec assessment-prepare --tool source-review \
 실제 사용에서는 엔진 버전과 관찰 시각을 실제 값으로 바꾸고
 동일 스냅샷·컨텍스트·후보 파일을 개인 보관하세요. 해당 위치를
 다시 검증하고 [기존 독립 리뷰](source-discovery.ko.md#4-독립-리뷰-세션에-전달하고-결과-수집)로
-연결합니다. 기존 자동 3인 리뷰는 메타데이터 전용이므로 원문을
-검토하는 세 별도 세션에는 승인된 최소 컨텍스트를 따로 제공해야 합니다.
+연결합니다. [승인된 소스 기반 3인 자동 리뷰](source-context-review.ko.md)는
+같은 스냅샷과 후보 위치에 해당하는 봉인 컨텍스트를 세 자동 리뷰
+세션에 전달할 수 있습니다. 미지정 시 기존 메타데이터 방식이 유지됩니다.
 탐색 결과는 투표가 아니며 모델 다수결만으로 취약점을 확정하지
 않습니다. 원본 소스, 복사본, 인덱스, 컨텍스트 및 후보는 모두 조직
 보안 정책에 따라 보관·폐기합니다.

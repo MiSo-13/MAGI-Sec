@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
+from magi_sec.application.detector_identity import DetectorInputError
 from magi_sec.application.execution import Client, ParticipantConfig
 from magi_sec.domain.models import ParticipantRole
 
@@ -13,6 +14,7 @@ from .hosted_batch import (
     HostedBatch, plan_selection, preview_selection,
 )
 from .local_cli import LocalCLIAdapter
+from .source_review_context import SourceReviewAdapter, SourceReviewBinding, verify_binding
 
 
 def plan_batch(
@@ -29,6 +31,7 @@ def plan_batch(
 def preview_batch(
     prepared: PreparedAssessment, plan: BatchPlan,
     configs: Mapping[ParticipantRole, ParticipantConfig],
+    *, source_review: SourceReviewBinding | None = None,
 ) -> dict:
     return {
         "schema_version": "magi-assessment-execution-plan/1",
@@ -36,6 +39,8 @@ def preview_batch(
         "manifest_hmac_sha256": prepared.manifest["manifest_hmac_sha256"],
         **preview_selection(tuple(request.candidate.candidate_id for _, request in prepared.requests), plan, configs),
         "source_warnings": prepared.manifest["has_warnings"],
+        **({"transfer": "normalized_request_and_approved_source_slices",
+            "source_review": source_review.summary()} if source_review is not None else {}),
     }
 
 
@@ -43,12 +48,28 @@ def run_batch(
     prepared: PreparedAssessment, key: bytes, plan: BatchPlan,
     configs: Mapping[ParticipantRole, ParticipantConfig],
     executables: Mapping[Client, str | None], *, allow_provider_transfer: bool,
+    source_review: SourceReviewBinding | None = None, approved_context: str | None = None,
 ) -> dict:
     """Run selected requests sequentially, without retries or peer verdicts."""
+    if source_review is not None:
+        verify_binding(prepared, plan, key, source_review)
+        if approved_context != source_review.context.context_hmac_sha256:
+            raise DetectorInputError("exact source context seal approval is required")
+    elif approved_context is not None:
+        raise DetectorInputError("source context approval requires a source context")
+
+    def factory(client, **kwargs):
+        adapter = LocalCLIAdapter(client, **kwargs)
+        return SourceReviewAdapter(adapter, source_review) if source_review is not None else adapter
+
     batch = HostedBatch(
         tuple(request for _, request in prepared.requests), plan, configs, executables,
-        allow_provider_transfer=allow_provider_transfer, adapter_factory=LocalCLIAdapter,
+        allow_provider_transfer=allow_provider_transfer, adapter_factory=factory,
     )
     report = build_assessment_report(prepared, key, batch.review)
-    report["execution"] = {**preview_batch(prepared, plan, configs), **batch.summary()}
+    if source_review is not None:
+        for finding in report["findings"]:
+            if finding["candidate_id"] == source_review.request.candidate.candidate_id:
+                finding["execution"]["source_context_hmac_sha256"] = source_review.context.context_hmac_sha256
+    report["execution"] = {**preview_batch(prepared, plan, configs, source_review=source_review), **batch.summary()}
     return seal_assessment_report(report, key)

@@ -88,13 +88,17 @@ verification and bounded candidate positions. See the
 
 **Optional graph-guided context:** [CodeGraph integration (Korean)](docs/codegraph.ko.md)
 uses a private copy of only explicitly approved snapshot files
-(`source-graph-stage`). Select precise ranges with `source-context`,
+(`source-graph-stage`). Select precise ranges with `source-context` (manual, graph-guided, or optional ast-grep JSON),
 preview the actual prompt size, and optionally run one tool-disabled
 Codex or Claude discovery session with `source-discover-run`. CodeGraph is
 not required, installed automatically or accessible to the isolated hosted
 session. Fewer source bytes can reduce prompt size; MAGI token/cost savings
-and live client compatibility have not yet been measured. Discovery remains
-separate from independent three-role review.
+and live client compatibility have not yet been measured. Discovery remains separate from independent three-role review. For one
+snapshot-anchored source candidate, [approved source review](docs/source-context-review.ko.md)
+can supply identical sealed code slices to all three independent sessions
+after explicit approval; the default remains metadata-only. [Optional
+ast-grep structural search](docs/codegraph.ko.md#선택-구문-기반-탐색-ast-grep)
+extracts coordinates without installing or executing third-party tools inside MAGI.
 
 Start with one existing authorized detector report using `assessment-prepare --tool …`, without writing plan JSON. The same sealed workflow supports all six scanner types and AI-proposed source candidates. See the [single-report example](docs/assessment-workflow.md#prepare-a-single-report-without-a-plan-file) and [project quickstart (Korean)](docs/project-quickstart.ko.md).
 

@@ -585,6 +585,13 @@ def render_assessment_markdown(report: dict) -> str:
             f"Stop: {execution['stop_reason']}",
             "",
         ]
+    if "source_review" in report.get("execution", {}):
+        source = report["execution"]["source_review"]
+        lines[6:6] = [
+            f"Approved source selection: {source['selected_bytes']} bytes / {source['selected_lines']} lines · "
+            f"Planned prompt bytes across roles: {source['planned_prompt_bytes']}",
+            f"Source context seal: `{source['context_hmac_sha256']}` (coverage NOT_ATTESTED)", "",
+        ]
     lines.extend(f"| {status} | {count} |" for status, count in counts["finding_statuses"].items())
     lines.extend(["", "## Participant results", "", "| State | Count |", "| --- | ---: |"])
     lines.extend(f"| {state} | {count} |" for state, count in counts["participant_states"].items())
