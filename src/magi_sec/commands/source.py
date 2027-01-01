@@ -48,7 +48,10 @@ from magi_sec.application.execution import Client, ParticipantConfig
 from magi_sec.application.review import ReviewInputError
 from magi_sec.domain.models import AssessmentState
 
-from .common import session_timeout, evidence_key, add_review_mode, mode_default
+from .common import (
+    session_timeout, evidence_key, add_review_mode, mode_default, read_custom_profile, profile_summary,
+    check_profile_approval,
+)
 
 
 def _source_snapshot(args: argparse.Namespace) -> int:
@@ -102,20 +105,22 @@ def _source_graph_stage(args: argparse.Namespace) -> int:
 def _source_context(args: argparse.Namespace) -> int:
     try:
         key = evidence_key()
+        custom = read_custom_profile(args)
+        metadata = profile_summary(args, custom, key)
         scope = parse_artifact_scope(read_document(args.scope), "source")
         if os.path.lexists(args.output):
             raise DetectorInputError("context output already exists")
-        max_bytes = mode_default(args, "max_bytes", "source_bytes", DEFAULT_SOURCE_BYTES)
+        max_bytes = mode_default(args, "max_bytes", "source_bytes", DEFAULT_SOURCE_BYTES, custom)
         if args.git_diff is not None:
             context, summary = build_git_diff_context(
                 read_git_diff(args.git_diff), read_document(args.snapshot), args.project_root, scope, key,
-                surrounding_lines=mode_default(args, "surrounding_lines", "diff_lines", DEFAULT_DIFF_SURROUNDING_LINES),
+                surrounding_lines=mode_default(args, "surrounding_lines", "diff_lines", DEFAULT_DIFF_SURROUNDING_LINES, custom),
                 max_bytes=max_bytes,
             )
             if context is not None:
                 write_new_document(args.output, encode_context(context))
-            if args.mode is not None:
-                summary.update(review_profile=args.mode, max_source_bytes=max_bytes)
+            if metadata:
+                summary.update(metadata, max_source_bytes=max_bytes)
             print(json.dumps(summary, indent=2))
             return 3 if summary["has_warnings"] else 0
         if args.surrounding_lines is not None:
@@ -134,8 +139,8 @@ def _source_context(args: argparse.Namespace) -> int:
               file=sys.stderr)
         return 2
     summary = context.summary()
-    if args.mode is not None:
-        summary.update(review_profile=args.mode, max_source_bytes=max_bytes)
+    if metadata:
+        summary.update(metadata, max_source_bytes=max_bytes)
     print(json.dumps(summary, indent=2))
     return 0
 
@@ -143,15 +148,21 @@ def _source_context(args: argparse.Namespace) -> int:
 def _source_discover_run(args: argparse.Namespace) -> int:
     try:
         key = evidence_key()
+        custom = read_custom_profile(args)
+        check_profile_approval(args, custom.reference(key) if custom is not None else None)
+        metadata = profile_summary(args, custom, key)
         context = load_source_context(read_document(args.context), key)
-        config = ParticipantConfig(Client(args.client), args.model)
+        if args.client is None and custom is None:
+            raise DetectorInputError("discovery requires --client or --profile")
+        client = Client(args.client) if args.client is not None else custom.client
+        model = args.model if args.model is not None else (custom.models.get(client) if custom else None)
+        config = ParticipantConfig(client, model)
         prompt = discovery_prompt(context)
-        timeout = mode_default(args, "timeout", "session_timeout", 120)
+        timeout = mode_default(args, "timeout", "session_timeout", 120, custom)
         summary = {**context.summary(), "client": config.client.value, "model": config.model,
                    "prompt_bytes": len(prompt), "planned_sessions": 1, "timeout_seconds": timeout,
                    "dry_run": args.dry_run}
-        if args.mode is not None:
-            summary["review_profile"] = args.mode
+        summary.update(metadata)
         if args.dry_run:
             if args.approved_context is not None or args.output is not None:
                 raise DetectorInputError("dry run does not accept approval or output")
@@ -199,10 +210,12 @@ def _prepare_source_review_plan(args: argparse.Namespace) -> int:
         if os.path.lexists(args.output):
             raise DetectorInputError("source review plan output already exists")
         key = evidence_key()
+        custom = read_custom_profile(args)
+        metadata = profile_summary(args, custom, key)
         prepared = load_prepared_assessment(args.run_dir, key)
-        surrounding_lines = mode_default(args, "surrounding_lines", "review_lines", DEFAULT_SURROUNDING_LINES)
-        max_bytes = mode_default(args, "max_bytes", "source_bytes", DEFAULT_SOURCE_BYTES)
-        max_prompt_bytes = mode_default(args, "max_prompt_bytes", "prompt_bytes", DEFAULT_MAX_PROMPT_BYTES)
+        surrounding_lines = mode_default(args, "surrounding_lines", "review_lines", DEFAULT_SURROUNDING_LINES, custom)
+        max_bytes = mode_default(args, "max_bytes", "source_bytes", DEFAULT_SOURCE_BYTES, custom)
+        max_prompt_bytes = mode_default(args, "max_prompt_bytes", "prompt_bytes", DEFAULT_MAX_PROMPT_BYTES, custom)
         source_plan = prepare_source_review_plan(
             prepared, args.source_id, key, raw_snapshot=read_document(args.snapshot),
             root=args.project_root, scope=parse_artifact_scope(read_document(args.scope), "source"),
@@ -212,8 +225,8 @@ def _prepare_source_review_plan(args: argparse.Namespace) -> int:
         )
         write_new_document(args.output, encode_source_review_plan(source_plan))
         summary = source_plan.summary()
-        if args.mode is not None:
-            summary.update(review_profile=args.mode, surrounding_lines=surrounding_lines, max_source_bytes=max_bytes)
+        if metadata:
+            summary.update(metadata, surrounding_lines=surrounding_lines, max_source_bytes=max_bytes)
         print(json.dumps(summary, ensure_ascii=True, indent=2))
         return 0
     except DetectorInputError as exc:
@@ -276,7 +289,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     discover = subparsers.add_parser("source-discover-run", help="Preview or explicitly approve one tool-disabled discovery session.")
     discover.add_argument("--context", required=True, type=Path)
-    discover.add_argument("--client", required=True, choices=tuple(Client))
+    discover.add_argument("--client", choices=tuple(Client), help="Explicit client, or inherit the custom profile default.")
     discover.add_argument("--model")
     discover.add_argument("--codex-bin")
     discover.add_argument("--claude-bin")
@@ -286,5 +299,6 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--allow-provider-transfer", action="store_true")
     discover.add_argument("--approved-context", help="Exact context seal shown by the dry run.")
+    discover.add_argument("--approved-profile", help="Optional exact custom profile fingerprint from preview for a live run.")
     discover.add_argument("--output", type=Path)
     discover.set_defaults(handler=_source_discover_run)

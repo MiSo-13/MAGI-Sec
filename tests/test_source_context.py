@@ -175,6 +175,43 @@ class SourceContextTests(unittest.TestCase):
                           "--approved-context", "bad", "--output", str(self.root / "new")])[0], 2)
             adapter.assert_not_called()
 
+    def test_custom_profile_reused_for_discovery_and_context_without_consent_bypass(self):
+        path, summary = self.cli_context()
+        profile = self.root / "profile.json"
+        profile.write_text(json.dumps({
+            "schema_version": "magi-review-profile/1", "profile_id": "my-source",
+            "base_mode": "light", "client": "claude",
+            "models": {"claude": "test-claude"},
+            "budgets": {"source_bytes": 16, "session_timeout": 23},
+        }))
+        context_path = self.root / "custom-context.json"
+        code, out, err = self.invoke(["source-context", "--scope", str(SCOPE),
+            "--project-root", str(self.project), "--snapshot", str(self.snapshot_path),
+            "--range", SOURCE + ":2-3", "--output", str(context_path), "--profile", str(profile)])
+        self.assertEqual(code, 0, err)
+        ctx = json.loads(out)
+        self.assertEqual(ctx["max_source_bytes"], 16)
+        args = ["source-discover-run", "--context", str(path), "--profile", str(profile)]
+        with patch("magi_sec.commands.source.LocalCLIAdapter") as adapter:
+            code, out, err = self.invoke([*args, "--dry-run"])
+            self.assertEqual(code, 0, err)
+            plan = json.loads(out)
+            self.assertEqual(plan["custom_profile"], ctx["custom_profile"])
+            self.assertEqual((plan["client"], plan["model"], plan["timeout_seconds"]),
+                             ("claude", "test-claude", 23))
+            code, out, err = self.invoke([*args, "--client", "codex", "--model", "override",
+                                          "--timeout", "11", "--dry-run"])
+            self.assertEqual(code, 0, err)
+            plan = json.loads(out)
+            self.assertEqual((plan["client"], plan["model"], plan["timeout_seconds"]),
+                             ("codex", "override", 11))
+            self.assertEqual(self.invoke([*args, "--allow-provider-transfer", "--approved-context", "bad",
+                                         "--output", str(self.root / "new")])[0], 2)
+            self.assertEqual(self.invoke([*args, "--allow-provider-transfer", "--approved-context",
+                                         summary["context_hmac_sha256"], "--approved-profile", "wrong",
+                                         "--output", str(self.root / "new")])[0], 2)
+            adapter.assert_not_called()
+
     def test_both_clients_use_minimized_prompt_and_importable_proposals(self):
         path, summary = self.cli_context()
         for client in Client:

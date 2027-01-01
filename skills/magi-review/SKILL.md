@@ -11,7 +11,10 @@ permissions or launch scanners.
 An operator may choose the CLI's `light` or `deep` workload preset; this only
 changes candidate and budget selection outside the participant session.
 Do not reduce quorum, change the assigned role, skip evidence checks, expand
-scope, or infer that a smaller workload means the project is secure.
+scope, or infer that a smaller workload means the project is secure. The
+operator may reuse a separately trusted custom CLI profile, but do not
+automatically load settings from assessed source or allow a profile to grant
+execution or transfer permissions.
 
 1. Ask for the shared MAGI review request (see [the verdict contract](references/verdict.md)),
    the assigned role, a unique run ID, and the exact authorized local source scope.

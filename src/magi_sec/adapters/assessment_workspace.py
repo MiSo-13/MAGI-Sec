@@ -568,6 +568,8 @@ def render_assessment_markdown(report: dict) -> str:
             f"{execution['unselected_candidates']} not selected",
             "",
         ]
+    if "custom_profile" in report.get("execution", {}):
+        lines[6:6] = [f"Custom profile: {execution['custom_profile']['profile_id']}", ""]
     if "source_review" in report.get("execution", {}):
         source = report["execution"]["source_review"]
         lines[6:6] = [

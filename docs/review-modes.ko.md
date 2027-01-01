@@ -82,6 +82,11 @@ magi-sec assessment-run --run-dir runs/assessment --mode light \
 거절합니다. `--mode`를 생략한 기존 방식은 그대로 사용 가능합니다
 (명시적 후보 선택, 기본 24세션/600초/120초).
 
+여러 옵션을 반복해서 사용한다면 `profile-init`으로 설정 파일을 생성하고
+`--profile`로 불러올 수 있습니다. Light/Deep의 값 중 원하는 항목,
+자동 후보 선택 방식과 역할별 클라이언트·모델을 조정하세요.
+[사용자 정의 점검 프로필](custom-profile.ko.md)
+
 ## 소스와 토큰 사용량 조절
 
 기존 명령에 같은 모드를 지정하면 소스 선택·검토 계획의 기본 예산이

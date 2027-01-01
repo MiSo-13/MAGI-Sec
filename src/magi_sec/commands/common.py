@@ -4,26 +4,40 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable
+import hmac
 import os
 from pathlib import Path
 
 from magi_sec.adapters.assessment_batch import DEFAULT_MAX_SECONDS
 from magi_sec.adapters.nuclei_scope import parse_fingerprint_key
+from magi_sec.adapters.review_profile_config import CustomReviewProfile, ProfileReference, load_review_profile
+from magi_sec.application.detector_identity import DetectorInputError
 from magi_sec.application.execution import Client, ParticipantConfig
 from magi_sec.application.review_profiles import PROFILES
 from magi_sec.domain.models import ParticipantRole
 
 
-def participant_configs(args: argparse.Namespace) -> dict[ParticipantRole, ParticipantConfig]:
+def participant_configs(
+    args: argparse.Namespace, custom: CustomReviewProfile | None = None,
+) -> dict[ParticipantRole, ParticipantConfig]:
     configs = {}
-    models = {Client.CODEX: args.codex_model, Client.CLAUDE: args.claude_model}
-    for role, override in (
-        (ParticipantRole.ANALYZER, args.analyzer),
-        (ParticipantRole.VERIFIER, args.verifier),
-        (ParticipantRole.AUDITOR, args.auditor),
+    models = dict(custom.models) if custom is not None else {}
+    for client, model in ((Client.CODEX, args.codex_model), (Client.CLAUDE, args.claude_model)):
+        if model is not None:
+            models[client] = model
+    default = Client(args.client) if args.client is not None else (
+        custom.client if custom is not None else Client.CODEX
+    )
+    for role, name, override in (
+        (ParticipantRole.ANALYZER, "analyzer", args.analyzer),
+        (ParticipantRole.VERIFIER, "verifier", args.verifier),
+        (ParticipantRole.AUDITOR, "auditor", args.auditor),
     ):
-        client = Client(override or args.client)
-        configs[role] = ParticipantConfig(client, models[client])
+        # An explicit CLI default overrides all saved role defaults; the
+        # explicit CLI per-role selection still has highest precedence.
+        saved = custom.roles.get(name, default) if custom is not None and args.client is None else default
+        client = Client(override) if override is not None else saved
+        configs[role] = ParticipantConfig(client, models.get(client))
     return configs
 
 
@@ -63,7 +77,7 @@ def add_batch_options(
 
 
 def add_hosted_options(execution: argparse.ArgumentParser, *, profiles: bool = False) -> None:
-    execution.add_argument("--client", choices=tuple(Client), default=Client.CODEX,
+    execution.add_argument("--client", choices=tuple(Client), default=None if profiles else Client.CODEX,
                  help="Default client for all roles; override each role if needed.")
     for role_name in ("analyzer", "verifier", "auditor"):
         execution.add_argument(f"--{role_name}", choices=tuple(Client))
@@ -79,12 +93,46 @@ def add_binary_options(command: argparse.ArgumentParser) -> None:
 
 
 def add_review_mode(command: argparse.ArgumentParser) -> None:
-    command.add_argument("--mode", choices=tuple(PROFILES),
-                         help="Review effort preset (light or deep); explicit budget options override it.")
+    preset = command.add_mutually_exclusive_group()
+    preset.add_argument("--mode", choices=tuple(PROFILES),
+                        help="Review effort preset (light or deep); explicit budget options override it.")
+    preset.add_argument("--profile", type=Path,
+                        help="Explicit trusted custom review profile JSON; does not authorize execution.")
 
 
-def mode_default(args: argparse.Namespace, option: str, profile_field: str, legacy: int) -> int:
+def read_custom_profile(args: argparse.Namespace) -> CustomReviewProfile | None:
+    return load_review_profile(args.profile) if args.profile is not None else None
+
+
+def mode_name(args: argparse.Namespace, custom: CustomReviewProfile | None) -> str | None:
+    return custom.base_mode if custom is not None else args.mode
+
+
+def profile_summary(args: argparse.Namespace, custom: CustomReviewProfile | None, key: bytes) -> dict:
+    mode = mode_name(args, custom)
+    if mode is None:
+        return {}
+    return {"review_profile": mode, **({"custom_profile": custom.reference(key).summary()} if custom else {})}
+
+
+
+def check_profile_approval(
+    args: argparse.Namespace, reference: ProfileReference | None,
+) -> None:
+    """An optional pin catches profile drift before any live provider transfer."""
+    approved = args.approved_profile
+    if approved is not None and (args.dry_run or reference is None
+                                  or not hmac.compare_digest(approved.encode("utf-8"),
+                                                             reference.profile_hmac_sha256.encode("ascii"))):
+        raise DetectorInputError("custom profile approval requires the exact live profile fingerprint")
+
+def mode_default(
+    args: argparse.Namespace, option: str, profile_field: str, legacy: int,
+    custom: CustomReviewProfile | None = None,
+) -> int:
     value = getattr(args, option)
     if value is not None:
         return value
+    if custom is not None:
+        return getattr(custom.budgets, profile_field)
     return getattr(PROFILES[args.mode], profile_field) if args.mode is not None else legacy
