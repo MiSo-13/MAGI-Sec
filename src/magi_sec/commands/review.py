@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import sys
 
-from magi_sec.adapters.local_cli import LocalCLIAdapter
+from magi_sec.adapters.local_cli import LocalCLIAdapter, ProbeResult, has_credential_environment
 from magi_sec.adapters.document_io import read_document
 from magi_sec.application.execution import Client, run_independent_review
 from magi_sec.application.report import render_execution_json, render_json
@@ -92,15 +92,44 @@ def _run(args: argparse.Namespace) -> int:
     return 130 if any(s.state is AssessmentState.CANCELLED for s in report.sessions) else 0
 
 
+def _doctor_next_action(probe: ProbeResult, credential_state: str) -> str:
+    if probe.detail == "unsupported_platform":
+        return "USE_LINUX_OR_MANUAL_REVIEW"
+    if probe.failed_stage == "client_resolution":
+        return "SELECT_TRUSTED_NATIVE_CLIENT"
+    if probe.failed_stage == "sandbox_resolution":
+        return "VERIFY_APPROVED_BUBBLEWRAP_INSTALLATION"
+    if probe.diagnostic == "unsupported_client_version":
+        return "VERIFY_CLIENT_VERSION_AND_FORMAT"
+    if probe.detail == "missing_controls":
+        return "VERIFY_REQUIRED_CLIENT_CONTROLS"
+    if not probe.ready:
+        return "VERIFY_ISOLATION_AND_CLIENT_PROBE"
+    if credential_state == "MISSING":
+        return "CONFIGURE_PROVIDER_ENVIRONMENT"
+    if credential_state == "NOT_CHECKED":
+        return "CHECK_HOSTED_CONFIG_IF_NEEDED"
+    return "REVIEW_HOSTED_TRANSFER_AND_COST_BEFORE_EXECUTION"
+
+
 def _doctor(args: argparse.Namespace) -> int:
     clients = tuple(Client) if args.client == "both" else (Client(args.client),)
     executables = client_executables(args)
-    results = {
-        client.value: asdict(LocalCLIAdapter(client, executable=executables[client]).probe())
-        for client in clients
-    }
+    results = {}
+    for client in clients:
+        probe = LocalCLIAdapter(client, executable=executables[client]).probe()
+        credential_state = "NOT_CHECKED"
+        if args.check_hosted_config:
+            credential_state = "PRESENT_UNVERIFIED" if has_credential_environment(client) else "MISSING"
+        results[client.value] = {
+            **asdict(probe),
+            "credential_state": credential_state,
+            "hosted_inference_tested": False,
+            "requested_checks_passed": probe.ready and credential_state != "MISSING",
+            "next_action": _doctor_next_action(probe, credential_state),
+        }
     print(json.dumps(results, indent=2))
-    return 0 if all(result["ready"] for result in results.values()) else 2
+    return 0 if all(result["requested_checks_passed"] for result in results.values()) else 2
 
 
 def register_basic(subparsers: argparse._SubParsersAction) -> None:
@@ -131,5 +160,7 @@ def register_run(subparsers: argparse._SubParsersAction) -> None:
 def register_doctor(subparsers: argparse._SubParsersAction) -> None:
     doctor = subparsers.add_parser("doctor", help="Offline client capability and sandbox probe.")
     doctor.add_argument("--client", choices=("codex", "claude", "both"), default="both")
+    doctor.add_argument("--check-hosted-config", action="store_true",
+                        help="Also check selected providers' credential environment presence; no login or API call.")
     doctor.set_defaults(handler=_doctor)
     add_binary_options(doctor)

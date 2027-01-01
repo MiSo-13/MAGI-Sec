@@ -101,9 +101,12 @@ Linux의 Bubblewrap 격리 환경과 선택한 네이티브 CLI 및 API 인증 �
 실제 사용 시 전송할 리뷰 요청을 사전에 검토·비식별화하고, 제공자 비용과 데이터 전송에 동의해야 합니다.
 
 ```bash
-magi-sec doctor --client codex
+magi-sec doctor --client codex --check-hosted-config
 magi-sec run --request examples/manual-review/request.json --client codex --allow-provider-transfer
 ```
+
+`doctor`는 네트워크를 사용하지 않고 실행 환경·필수 옵션을 검사합니다.
+실패 단계와 해결 방향을 제공하며, `--check-hosted-config`는 선택 제공자의 인증 환경변수 존재 여부만 확인합니다. 인증 검증이나 AI 호출은 하지 않습니다.
 
 `--client claude`를 지정하면 Claude Code만 사용하며, `--auditor claude`처럼 역할별 혼합 구성이 가능합니다.
 현재 구현은 허가된 요청 데이터만 전송하는 도구 비활성 텍스트 리뷰로, 소스 자동 탐색이나 스캔은 하지 않습니다.

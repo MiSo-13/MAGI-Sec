@@ -37,12 +37,50 @@ magi-sec doctor --client claude
 ```
 
 The doctor runs version/help/capability probes in fresh namespaces with the
-network disconnected, without credentials or review data. It returns 2 if a
-client, an option, or the namespace is unavailable. Use only the chosen client;
-`--client both` checks both. A successful probe is necessary evidence of local
-capabilities, not proof of working provider authentication. Some container
-environments restrict network namespace creation. The doctor reports this as
-a failed sandbox/version probe rather than bypassing isolation.
+network disconnected, without credentials or review data. Use only the chosen
+client; `--client both` checks both. The existing `ready`, `client_version`
+and `diagnostic` fields retain their meanings. Additional fixed fields
+`failed_stage`, `detail`, `missing_controls` and `next_action` distinguish
+binary resolution, version, process failures and required control options
+without exposing paths, raw process output or credential values. Missing
+controls are names from MAGI's required-option inventory only. An option with
+the same prefix is not a substitute. A failed probe stops that client's
+checks; it is never retried with weaker isolation.
+
+If preparing for hosted execution, optionally check whether the selected
+provider credential environment variable is nonempty:
+
+```bash
+magi-sec doctor --client codex --check-hosted-config
+```
+
+`credential_state` is `NOT_CHECKED` by default, or `MISSING` /
+`PRESENT_UNVERIFIED` when explicitly requested. Only the selected
+providers' expected environment variables are considered. No credential
+value is printed or passed to the version/help probes, and no login,
+provider API call or authentication verification is performed. A value
+being present does not mean it is valid. `hosted_inference_tested` is
+always false. Exit 0 means only `requested_checks_passed` is true for
+the selected clients; exit 2 means a requested check failed (including
+missing credentials when the optional flag is selected). `ready` remains
+the local capability result, even if a requested credential check fails.
+
+| `next_action` | What to check |
+| --- | --- |
+| `USE_LINUX_OR_MANUAL_REVIEW` | Use a supported Linux host or the manual workflow. |
+| `SELECT_TRUSTED_NATIVE_CLIENT` | Find the real native client, not a Node/shell wrapper. Supply the explicitly trusted native binary path if needed. |
+| `VERIFY_APPROVED_BUBBLEWRAP_INSTALLATION` | Confirm the approved native Bubblewrap installation and permissions. |
+| `VERIFY_CLIENT_VERSION_AND_FORMAT` | Check the documented version floor and version output shape. |
+| `VERIFY_REQUIRED_CLIENT_CONTROLS` | Review the missing required flags/toggles and the supported client build. |
+| `VERIFY_ISOLATION_AND_CLIENT_PROBE` | Check the reported probe stage/transport detail and namespace support. Some container hosts deny network namespace creation. |
+| `CONFIGURE_PROVIDER_ENVIRONMENT` | Provide the selected provider credential via a trusted local environment, if authorized. |
+| `CHECK_HOSTED_CONFIG_IF_NEEDED` | Local probe passed; optionally check hosted credential presence. |
+| `REVIEW_HOSTED_TRANSFER_AND_COST_BEFORE_EXECUTION` | Local and requested presence checks passed; actual usage still requires consent and real validation. |
+
+A failure is not automatically attributed to the sandbox; a nonzero probe
+may reflect several causes. These diagnostics are not a security attestation
+or a replacement for actual skill/inference validation. Do not disable
+isolation to make a probe pass.
 
 ## Run a review
 

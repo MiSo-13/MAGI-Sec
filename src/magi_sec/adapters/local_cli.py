@@ -16,7 +16,7 @@ from magi_sec.application.review import MAX_INPUT_BYTES, VERDICT_SCHEMA, ReviewR
 from magi_sec.domain.models import AssessmentState, ParticipantRole
 
 from .process import ProcessResult, bounded_process
-from .sandbox import PRIVATE_ENV, native_executable, sandbox_argv
+from .sandbox import PRIVATE_ENV, inspect_native_executable, sandbox_argv
 
 PROBE_TIMEOUT = 8
 # The isolated CLI must know every required feature toggle; unknown flags fail
@@ -61,6 +61,26 @@ class ProbeResult:
     ready: bool
     client_version: str | None = None
     diagnostic: str | None = None
+    failed_stage: str | None = None
+    detail: str | None = None
+    missing_controls: tuple[str, ...] = ()
+
+
+def _process_failure(result: ProcessResult) -> str | None:
+    """Only expose fixed transport reasons, never process output."""
+    if result.error is not None:
+        if result.error in ("timeout", "output_limit", "launch_error",
+                            "client_or_sandbox_unavailable", "transfer_not_authorized"):
+            return result.error
+        return "unexpected_process_error"
+    return None if result.returncode == 0 else "nonzero_exit"
+
+
+def _missing_flags(raw: bytes, flags: tuple[str, ...]) -> tuple[str, ...]:
+    # A different option with the same prefix is not the required option.
+    return tuple(flag for flag in flags if not re.search(
+        rb"(?<![A-Za-z0-9_-])" + re.escape(flag.encode("ascii")) + rb"(?![A-Za-z0-9_-])", raw
+    ))
 
 
 def build_prompt(request: ReviewRequest, role: ParticipantRole, run_id: str,
@@ -137,11 +157,19 @@ def client_arguments(client: Client, model: str | None, *, schema_json: str = VE
     return args
 
 
+def credential_env_names(client: Client) -> tuple[str, ...]:
+    return ("CODEX_API_KEY", "OPENAI_API_KEY") if client is Client.CODEX else ("ANTHROPIC_API_KEY",)
+
+
+def has_credential_environment(client: Client) -> bool:
+    """Opt-in doctor check: presence only, not validity or authentication."""
+    return any(bool(os.environ.get(name)) for name in credential_env_names(client))
+
+
 def _credentials(client: Client) -> dict[str, str]:
     # Never forward the other provider's key, home, proxies, cloud tokens or
     # arbitrary environment overrides. Existing login stores are not mounted.
-    names = ("CODEX_API_KEY", "OPENAI_API_KEY") if client is Client.CODEX else ("ANTHROPIC_API_KEY",)
-    for name in names:
+    for name in credential_env_names(client):
         if value := os.environ.get(name):
             return {name: value}
     return {}
@@ -229,8 +257,10 @@ class LocalCLIAdapter:
         if not isinstance(client, Client) or not 1 <= timeout <= 300:
             raise ValueError("invalid client or timeout")
         self.client = client
-        self.executable = native_executable(client.value, executable)
-        self.launcher = native_executable("bwrap")
+        self.client_check = inspect_native_executable(client.value, executable)
+        self.launcher_check = inspect_native_executable("bwrap")
+        self.executable = self.client_check.path
+        self.launcher = self.launcher_check.path
         self.timeout = timeout
         self.deadline = deadline
         self.allow_provider_transfer = allow_provider_transfer
@@ -258,35 +288,47 @@ class LocalCLIAdapter:
     def probe(self, *, live_network: bool = False) -> ProbeResult:
         """Probe version and required CLI options without passing credentials/data."""
         if self.executable is None:
-            return ProbeResult(False, diagnostic="native_client_unavailable")
+            return ProbeResult(False, diagnostic="native_client_unavailable",
+                               failed_stage="client_resolution", detail=self.client_check.detail)
         if self.launcher is None:
-            return ProbeResult(False, diagnostic="bubblewrap_unavailable")
+            return ProbeResult(False, diagnostic="bubblewrap_unavailable",
+                               failed_stage="sandbox_resolution", detail=self.launcher_check.detail)
         version = self._invoke(["--version"], live_network=live_network)
-        if version.returncode != 0 or version.error:
-            return ProbeResult(False, diagnostic="sandbox_or_version_probe_failed")
+        if failure := _process_failure(version):
+            return ProbeResult(False, diagnostic="sandbox_or_version_probe_failed",
+                               failed_stage="version", detail=failure)
         client_version = _parse_version(self.client, version.stdout)
         if client_version is None:
-            return ProbeResult(False, diagnostic="unsupported_client_version")
+            return ProbeResult(False, diagnostic="unsupported_client_version",
+                               failed_stage="version", detail="unsupported_version_format_or_floor")
         help_args = ["exec", "--help"] if self.client is Client.CODEX else ["--help"]
         help_result = self._invoke(help_args, live_network=live_network)
         expected = CODEX_HELP if self.client is Client.CODEX else CLAUDE_HELP
-        if (
-            help_result.returncode != 0 or help_result.error
-            or any(flag.encode() not in help_result.stdout for flag in expected)
-        ):
-            return ProbeResult(False, client_version, "required_cli_options_unavailable")
+        if failure := _process_failure(help_result):
+            return ProbeResult(False, client_version, "required_cli_options_unavailable",
+                               "client_help", failure)
+        missing = _missing_flags(help_result.stdout, expected)
+        if missing:
+            return ProbeResult(False, client_version, "required_cli_options_unavailable",
+                               "client_help", "missing_controls", missing)
         if self.client is Client.CODEX:
             global_help = self._invoke(["--help"], live_network=live_network)
+            if failure := _process_failure(global_help):
+                return ProbeResult(False, client_version, "required_codex_controls_unavailable",
+                                   "codex_global_help", failure)
+            missing = _missing_flags(global_help.stdout, ("--no-daemon", "--ask-for-approval"))
+            if missing:
+                return ProbeResult(False, client_version, "required_codex_controls_unavailable",
+                                   "codex_global_help", "missing_controls", missing)
             features = self._invoke(["features", "list"], live_network=live_network)
+            if failure := _process_failure(features):
+                return ProbeResult(False, client_version, "required_codex_controls_unavailable",
+                                   "codex_features", failure)
             names = {line.split(maxsplit=1)[0] for line in features.stdout.splitlines() if line.strip()}
-            if (
-                global_help.returncode != 0 or global_help.error
-                or b"--no-daemon" not in global_help.stdout
-                or b"--ask-for-approval" not in global_help.stdout
-                or features.returncode != 0 or features.error
-                or any(name.encode() not in names for name in CODEX_DISABLED)
-            ):
-                return ProbeResult(False, client_version, "required_codex_controls_unavailable")
+            missing = tuple(name for name in CODEX_DISABLED if name.encode() not in names)
+            if missing:
+                return ProbeResult(False, client_version, "required_codex_controls_unavailable",
+                                   "codex_features", "missing_controls", missing)
         return ProbeResult(True, client_version)
 
     def run(

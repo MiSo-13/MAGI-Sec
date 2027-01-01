@@ -170,7 +170,11 @@ magi-sec assessment-run \
 - 자동 리뷰: [실험적 자동 실행 환경](automated-review.md)에서
   선택 클라이언트의 네이티브 Linux 바이너리, Bubblewrap 격리
   환경 및 승인된 API 인증을 준비하고 `magi-sec doctor --client codex`
-  (또는 claude)를 확인합니다. 기존 구독 로그인 저장소는 이 자동
+  (또는 claude)를 확인합니다. 실패 시 `failed_stage`, `detail`,
+  `missing_controls`, `next_action`을 확인합니다. 실제 사용 전
+  `magi-sec doctor --client codex --check-hosted-config`로 선택한
+  제공자 인증 환경변수의 존재 여부도 확인할 수 있습니다(키 값 출력,
+  로그인 검증, API 호출 없음). 기존 구독 로그인 저장소는 이 자동
   실행 방식에서 지원하지 않습니다. 외부 전송·비용을 승인한 경우에만
   위 명령의 `--dry-run`을 `--allow-provider-transfer`로 변경하고
   개인 디렉터리에 JSON 결과를 저장합니다. 세션 제한은 금액 제한이

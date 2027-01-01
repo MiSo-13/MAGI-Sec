@@ -71,7 +71,7 @@ python -m unittest discover -s tests -v
 
 On Windows PowerShell, activate the environment with `.venv\\Scripts\\Activate.ps1`.
 
-These steps install the library and CLI and run regression tests. Try the [manual review quickstart](docs/manual-review.md) to install the shared skill or collect three local verdicts. No scanner or provider API configuration is required for this workflow. For the optional hosted execution mode, see [automated review](docs/automated-review.md).
+These steps install the library and CLI and run regression tests. Try the [manual review quickstart](docs/manual-review.md) to install the shared skill or collect three local verdicts. No scanner or provider API configuration is required for this workflow. For the optional hosted execution mode, see [automated review](docs/automated-review.md). Run `magi-sec doctor --client codex --check-hosted-config` (or select `claude`) for offline capability diagnostics and an optional selected-provider credential-presence check. This does not authenticate or invoke a model.
 
 ## Start a review with Codex or Claude
 
