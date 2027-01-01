@@ -9,6 +9,22 @@ The existing independent-review skill and single-candidate client adapter
 remain available separately. For opt-in hosted batch review of the same bundle,
 see [assessment-run](batch-review.md).
 
+## Combined start and progress inspection
+
+`assessment-start` accepts the same plan/single-report input as
+`assessment-prepare` plus selection, Light/Deep or trusted profile, budgets,
+and client preferences. It defaults to Light and returns the prepared
+inventory summary with the same offline preview as `assessment-run --dry-run`.
+No provider or scanner is started. A blocked selection (exit 3) may leave a
+valid prepared workspace; adjust the preview on that existing directory.
+
+`assessment-status --run-dir PATH` inspects manual verdict files;
+add `--report PATH` to inspect a verified matching sealed report instead.
+These are separate sources of progress, not auto-merged votes. It reports
+incomplete roles, source states and any hosted stop reason; it does not
+automatically resume a review or prove coverage. See the
+[coordinator guide](assessment-coordinator.ko.md).
+
 ## 1. Prepare one assessment
 
 Install MAGI-Sec from a trusted checkout. Run the included synthetic plan

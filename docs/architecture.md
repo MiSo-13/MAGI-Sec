@@ -296,3 +296,12 @@ candidate exceptions affect only organizational candidate/declared-severity
 limits. Policy success never upgrades consensus, coverage or provenance.
 
 Maintain the versioned JSON finding/report schema and Markdown reports. Measure detection and false-positive rates, abstention/coverage, evidence correctness and agreement; evaluate against a labeled synthetic corpus including secure cases. Run deterministic consensus tests separately from nondeterministic model evaluations.
+
+### Assessment coordinator boundary
+
+`assessment-start` shares the existing preparation and batch selection
+paths, producing an offline summary of the new sealed workspace and proposed
+execution. `assessment-status` reads manual verdicts or verifies a matching
+sealed report strictly for progress; it neither runs nor combines reviewers.
+The portable coordinator skill is guidance, not a fourth voting participant
+or an installation/transfer authorization mechanism.

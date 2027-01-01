@@ -46,6 +46,30 @@ python -m unittest discover -s tests -v
 
 Windows PowerShell에서는 `.venv\\Scripts\\Activate.ps1`로 환경을 활성화할 수 있습니다.
 
+## Codex·Claude에서 바로 시작하기
+
+신뢰하는 MAGI-Sec 체크아웃에서 사용할 프로젝트에 코디네이터와
+독립 리뷰 스킬을 설치합니다. `--client`는 `codex`, `claude`,
+`both` 중 선택할 수 있습니다.
+
+```bash
+magi-sec install-skill --checkout . --project /path/to/project --client codex --skill all
+```
+
+AI에 **"magi-assess를 사용해서 Light 모드로 점검 계획을 준비해줘"**라고
+요청하거나, 이미 승인된 점검 결과와 로컬 평가 키가 있다면 CLI에서
+직접 시작할 수 있습니다.
+
+```bash
+magi-sec assessment-start --plan /private/plan.json --output-dir /private/round-01 --mode light
+magi-sec assessment-status --run-dir /private/round-01
+```
+
+준비와 실행 계획 확인을 한 명령으로 연결하고, 상태 조회에서 미완료
+후보·역할을 확인합니다. 두 명령은 스캐너·AI를 실행하거나 도구를
+설치하지 않습니다. 실제 AI 전송 및 외부 도구 실행은 별도 승인이
+필요합니다. [통합 코디네이터 가이드](docs/assessment-coordinator.ko.md)
+
 ## 리뷰 스킬 설치 및 결과 취합
 
 MAGI-Sec 저장소에서 다음 명령을 실행합니다.

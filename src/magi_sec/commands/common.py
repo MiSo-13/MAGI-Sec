@@ -76,7 +76,7 @@ def add_batch_options(
     command.set_defaults(handler=handler)
 
 
-def add_hosted_options(execution: argparse.ArgumentParser, *, profiles: bool = False) -> None:
+def add_client_options(execution: argparse.ArgumentParser, *, profiles: bool = False) -> None:
     execution.add_argument("--client", choices=tuple(Client), default=None if profiles else Client.CODEX,
                  help="Default client for all roles; override each role if needed.")
     for role_name in ("analyzer", "verifier", "auditor"):
@@ -84,6 +84,10 @@ def add_hosted_options(execution: argparse.ArgumentParser, *, profiles: bool = F
     execution.add_argument("--codex-model")
     execution.add_argument("--claude-model")
     execution.add_argument("--timeout", type=session_timeout, default=None if profiles else 120, help="Seconds per model session (1-300).")
+
+
+def add_hosted_options(execution: argparse.ArgumentParser, *, profiles: bool = False) -> None:
+    add_client_options(execution, profiles=profiles)
     execution.add_argument("--allow-provider-transfer", action="store_true")
 
 
