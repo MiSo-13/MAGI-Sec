@@ -1,0 +1,7 @@
+# Source releases include public, synthetic fixtures and the referenced guides.
+# Build from a clean, reviewed checkout, never from an assessment workspace.
+include README.ko.md AGENTS.md CLAUDE.md CONTRIBUTING.md SECURITY.md
+recursive-include docs *.md
+recursive-include examples *.json *.jsonl *.py *.toml *.txt Dockerfile
+include skills/README.md
+include tests/release_smoke.py

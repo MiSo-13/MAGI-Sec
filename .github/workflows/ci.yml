@@ -9,6 +9,7 @@ on:
       - "skills/**"
       - "examples/**"
       - "pyproject.toml"
+      - "MANIFEST.in"
       - ".github/workflows/ci.yml"
   workflow_dispatch:
     inputs:
