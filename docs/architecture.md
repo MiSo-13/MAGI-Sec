@@ -29,8 +29,9 @@ identities are keyed, and raw source paths and model prose are not forwarded.
 The unanchored mode does not read the claimed file or verify line positions. Neither mode launches a client or establishes coverage. Partial/failed discovery and invalid/out-of-scope rows
 remain warnings. Discovery proposals are never participant votes or validated
 evidence. Manual reviewers receive separately approved source context in
-three fresh sessions. The hosted metadata-only reviewer is not a substitute
-for that context. See the [source discovery guide](source-discovery.ko.md).
+three fresh sessions. The default hosted metadata-only reviewer is not a
+substitute for that context; explicitly approved anchored source selections
+can instead be provided to three isolated sessions. See the [source discovery guide](source-discovery.ko.md).
 
 ## Private source snapshot anchoring
 
@@ -65,6 +66,15 @@ tool-disabled Codex/Claude transport session. The response must match the
 candidate contract and stay within the submitted line intervals. Subset
 discovery is always partial; the sealed context is not a review vote or
 coverage attestation. Candidate intake rechecks the current snapshot.
+The optional ast-grep adapter converts bounded read-only JSON match
+coordinates to the same selection without trusting its matched text.
+[Source-context review](source-context-review.ko.md) binds one explicit
+candidate to the prepared snapshot seal, scope and exact location HMAC;
+all three independent sessions get identical source slices with distinct
+role/run IDs. Preview reports exact application prompt bytes by role, and
+live execution requires approval of the source-context seal. Reports retain
+the context seal only (not the source) along with counts. Retest comparisons
+do not compare decisions as equivalent if the source-review context changes.
 Live compatibility, token savings and model quality remain unverified.
 
 ## Integrated offline assessment workspace

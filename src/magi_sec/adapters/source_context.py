@@ -123,6 +123,48 @@ def parse_selection(raw: bytes) -> tuple[LineRange, ...]:
     return tuple(ranges)
 
 
+def parse_ast_grep_selection(raw: bytes) -> tuple[LineRange, ...]:
+    """Convert bounded read-only ast-grep JSON matches into untrusted coordinates.
+
+    ast-grep lines/columns are zero-based and the end is exclusive. Match text,
+    surrounding lines, metavariables, byte offsets and other fields are never
+    used as source. The normal snapshot verification remains mandatory.
+    """
+    def unique_pairs(pairs: list[tuple[str, object]]) -> dict:
+        data = {}
+        for name, value in pairs:
+            if name in data:
+                raise ValueError("duplicate match field")
+            data[name] = value
+        return data
+
+    if not isinstance(raw, bytes) or len(raw) > MAX_INPUT_BYTES:
+        raise DetectorInputError("ast-grep selection exceeds input limit")
+    try:
+        rows = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_pairs)
+    except (ValueError, UnicodeError, RecursionError) as exc:
+        raise DetectorInputError("invalid ast-grep selection document") from exc
+    if not isinstance(rows, list) or not 1 <= len(rows) <= MAX_RANGES:
+        raise DetectorInputError("ast-grep selection requires 1-64 matches")
+    ranges = []
+    for row in rows:
+        if (not isinstance(row, dict) or "replacement" in row
+                or "replacementOffsets" in row or not isinstance(row.get("range"), dict)):
+            raise DetectorInputError("invalid read-only ast-grep match")
+        start, end = row["range"].get("start"), row["range"].get("end")
+        if not isinstance(start, dict) or not isinstance(end, dict):
+            raise DetectorInputError("invalid ast-grep match range")
+        sl, sc = start.get("line"), start.get("column")
+        el, ec = end.get("line"), end.get("column")
+        if (any(type(value) is not int or not 0 <= value <= MAX_FILE_BYTES
+                for value in (sl, sc, el, ec)) or (sl, sc) >= (el, ec)):
+            raise DetectorInputError("invalid ast-grep match range")
+        # A match ending at column zero of the following line does not
+        # include that line. All other nonempty ends include their line.
+        ranges.append(_range(row.get("file"), sl + 1, el + int(ec != 0)))
+    return tuple(ranges)
+
+
 def _merged(ranges: tuple[LineRange, ...]) -> tuple[LineRange, ...]:
     if not 1 <= len(ranges) <= MAX_RANGES:
         raise DetectorInputError("invalid source context range count")

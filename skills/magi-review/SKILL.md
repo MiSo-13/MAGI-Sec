@@ -21,7 +21,10 @@ permissions or launch scanners.
    graph only to locate relevant symbols/lines; verify the actual approved
    source directly and stop at scope boundaries. Never auto-install, configure
    or sync an index, query a broader index, or access other reviewers' notes.
-   If unavailable, use targeted direct reads within the same scope. Do not change
+   For syntax-pattern search, an already installed and explicitly approved
+   ast-grep read-only query on the same isolated snapshot files is optional;
+   never rewrite code or treat tool matches as verification. If unavailable,
+   use targeted direct reads within the same scope. Do not change
    assessed files, run code from them, perform active network checks, access credentials,
    or send additional source elsewhere. If evidence is insufficient, say so.
 4. Apply your assigned perspective:

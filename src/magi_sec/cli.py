@@ -35,8 +35,9 @@ from magi_sec.adapters.source_review_import import MAX_DISCOVERY_BYTES, import_s
 from magi_sec.adapters.source_snapshot import create_source_snapshot, encode_snapshot, verify_source_snapshot
 from magi_sec.adapters.source_context import (
     DEFAULT_SOURCE_BYTES, build_source_context, encode_context, load_source_context,
-    parse_range_args, parse_selection, stage_graph_sources,
+    parse_ast_grep_selection, parse_range_args, parse_selection, stage_graph_sources,
 )
+from magi_sec.adapters.source_review_context import bind_source_review
 from magi_sec.adapters.source_discovery import (
     DISCOVERY_SCHEMA_JSON, discovery_prompt, normalize_discovery_response,
 )
@@ -256,7 +257,12 @@ def _source_context(args: argparse.Namespace) -> int:
         scope = parse_artifact_scope(read_document(args.scope), "source")
         if os.path.lexists(args.output):
             raise DetectorInputError("context output already exists")
-        ranges = parse_selection(read_document(args.selection)) if args.selection else parse_range_args(args.range)
+        if args.ast_grep_json is not None:
+            ranges = parse_ast_grep_selection(read_document(args.ast_grep_json))
+        elif args.selection is not None:
+            ranges = parse_selection(read_document(args.selection))
+        else:
+            ranges = parse_range_args(args.range)
         context = build_source_context(read_document(args.snapshot), args.project_root, scope, key,
                                        ranges, max_bytes=args.max_bytes)
         write_new_document(args.output, encode_context(context))
@@ -520,8 +526,18 @@ def _assessment_run(args: argparse.Namespace) -> int:
             max_sessions=args.max_sessions, max_seconds=args.max_seconds,
             session_timeout=args.timeout,
         )
+        if ((args.source_context is None) != (args.source_location is None)
+                or (args.source_context is None and args.approved_context is not None)
+                or (args.dry_run and args.approved_context is not None)):
+            raise DetectorInputError("source context and target location must be supplied together; approve only a live run")
+        source_review = None
+        if args.source_context is not None:
+            if args.all_candidates or len(args.candidate or ()) != 1:
+                raise DetectorInputError("source context requires one explicit --candidate")
+            target, = parse_range_args([args.source_location])
+            source_review = bind_source_review(prepared, plan, key, read_document(args.source_context), target)
         if args.dry_run:
-            output = preview_batch(prepared, plan, configs)
+            output = preview_batch(prepared, plan, configs, source_review=source_review)
             sys.stdout.write(json.dumps(output, ensure_ascii=True, indent=2) + "\n")
             return 0
         print(f"magi-sec: reviewing {len(plan.candidate_ids)} selected candidates "
@@ -531,6 +547,7 @@ def _assessment_run(args: argparse.Namespace) -> int:
             prepared, key, plan, configs,
             {Client.CODEX: args.codex_bin, Client.CLAUDE: args.claude_bin},
             allow_provider_transfer=args.allow_provider_transfer,
+            source_review=source_review, approved_context=args.approved_context,
         )
     except DetectorInputError as exc:
         print(f"magi-sec: {exc}", file=sys.stderr)
@@ -676,6 +693,9 @@ def main(argv: list[str] | None = None) -> int:
     run = subparsers.add_parser("run", help="Run three isolated hosted client sessions.")
     run.add_argument("--request", required=True, type=Path)
     batch = subparsers.add_parser("assessment-run", help="Run bounded hosted reviews of a sealed assessment.")
+    batch.add_argument("--source-context", type=Path, help="Private sealed source context for one anchored source-review candidate.")
+    batch.add_argument("--source-location", help="Exact candidate path:start-end within the sealed source selection.")
+    batch.add_argument("--approved-context", help="Exact source context seal from a dry run; required for live source transfer.")
     benchmark_run = subparsers.add_parser("benchmark-run", help="Run bounded hosted reviews and score the fixed benchmark.")
     for command, handler, max_sessions in (
         (batch, _assessment_run, DEFAULT_MAX_SESSIONS),
@@ -744,6 +764,7 @@ def main(argv: list[str] | None = None) -> int:
     selection = context.add_mutually_exclusive_group(required=True)
     selection.add_argument("--range", action="append", help="Exact path:start-end; repeat to select more.")
     selection.add_argument("--selection", type=Path, help="Portable source selection JSON.")
+    selection.add_argument("--ast-grep-json", type=Path, help="Bounded read-only ast-grep JSON matches; coordinates only.")
     context.add_argument("--max-bytes", type=int, default=DEFAULT_SOURCE_BYTES)
     context.add_argument("--output", required=True, type=Path)
     context.set_defaults(handler=_source_context)

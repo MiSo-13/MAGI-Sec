@@ -66,6 +66,15 @@ magi-sec assessment-run --run-dir runs/synthetic-assessment \
   or overwritten. Each invocation is a distinct pass; it emits one aggregate
   report to stdout and keeps the prepared bundle unchanged.
 
+## Optional source context for one candidate
+
+The default batch transfers normalized metadata only. A single explicitly
+selected snapshot-anchored source-review candidate can receive an approved
+sealed source selection instead via `--source-context`, `--source-location`
+and `--approved-context`. See the [source-context review guide (Korean)](source-context-review.ko.md).
+The client still cannot access the original repository, tools or peer votes.
+A context seal is recorded without code, and does not establish evidence validation.
+
 ## Budgets, isolation and partial results
 
 | Option | Default | Enforced limit |
