@@ -50,6 +50,7 @@ from magi_sec.adapters.source_discovery import (
 )
 from magi_sec.application.detector_identity import DetectorInputError
 from magi_sec.application.execution import Client, ParticipantConfig
+from magi_sec.application.framework_guidance import FRAMEWORKS, framework_guidance, require_guidance_approval
 from magi_sec.application.review import ReviewInputError
 from magi_sec.domain.models import AssessmentState
 
@@ -200,12 +201,16 @@ def _source_discover_run(args: argparse.Namespace) -> int:
         client = Client(args.client) if args.client is not None else custom.client
         model = args.model if args.model is not None else (custom.models.get(client) if custom else None)
         config = ParticipantConfig(client, model)
-        prompt = discovery_prompt(context)
+        guidance = framework_guidance(args.framework)
+        require_guidance_approval(guidance, args.approved_guidance, dry_run=args.dry_run)
+        prompt = discovery_prompt(context, guidance)
         timeout = mode_default(args, "timeout", "session_timeout", 120, custom)
         summary = {**context.summary(), "client": config.client.value, "model": config.model,
                    "prompt_bytes": len(prompt), "planned_sessions": 1, "timeout_seconds": timeout,
                    "dry_run": args.dry_run}
         summary.update(metadata)
+        if guidance is not None:
+            summary["framework_guidance"] = guidance.summary()
         if args.dry_run:
             if args.approved_context is not None or args.output is not None:
                 raise DetectorInputError("dry run does not accept approval or output")
@@ -267,6 +272,7 @@ def _prepare_source_review_plan(args: argparse.Namespace) -> int:
             candidate_ids=args.candidate, all_candidates=args.all_candidates,
             surrounding_lines=surrounding_lines, max_bytes=max_bytes, max_prompt_bytes=max_prompt_bytes,
             raw_relations=raw_relations, relation_depth=depth, max_related_ranges=related_limit,
+            guidance=framework_guidance(args.framework),
         )
         write_new_document(args.output, encode_source_review_plan(source_plan))
         summary = source_plan.summary()
@@ -335,6 +341,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     selection.add_argument("--candidate", action="append", help="Exact candidate ID; repeat for multiple candidates.")
     source_plan.add_argument("--surrounding-lines", type=int)
     source_plan.add_argument("--max-bytes", type=int, help="Raw source byte budget per candidate.")
+    source_plan.add_argument("--framework", choices=FRAMEWORKS, help="Optional built-in source review checklist; sealed in the plan.")
     source_plan.add_argument("--max-prompt-bytes", type=int, help="Total planned application prompt bytes across all roles.")
     _add_relation_options(source_plan)
     add_review_mode(source_plan)
@@ -352,6 +359,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     mode = discover.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--allow-provider-transfer", action="store_true")
+    discover.add_argument("--framework", choices=FRAMEWORKS, help="Optional built-in source discovery checklist.")
+    discover.add_argument("--approved-guidance", help="Exact framework guidance digest from the dry run.")
     discover.add_argument("--approved-context", help="Exact context seal shown by the dry run.")
     discover.add_argument("--approved-profile", help="Optional exact custom profile fingerprint from preview for a live run.")
     discover.add_argument("--output", type=Path)

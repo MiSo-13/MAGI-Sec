@@ -140,3 +140,12 @@ magi-sec source-benchmark-evaluate \
   버전을 변경하고 이전 결과와 직접 비교하지 마십시오.
 - 이 평가에서 생성된 레이블·점수는 MAGI 판정이나 증거 검증/검증 범위 권한을
   부여하지 않습니다. 실제 점검은 기존 독립 3인 검토 및 근거 검증 흐름을 사용합니다.
+
+## 선택형 프레임워크 지침 비교
+
+[프레임워크 지침](framework-guidance.ko.md)을 사용하면 같은 컨텍스트에서
+공통 프롬프트와 `--framework django` 또는 `--framework spring`을 각각
+별도로 실행할 수 있습니다. 지침이 선택된 발견 결과를 평가할 때
+`source-benchmark-evaluate --framework django`처럼 선언하면 버전/다이제스트와
+해당 프롬프트 바이트를 기록합니다. 준비 명령의 기본 프롬프트 바이트는 공통
+프롬프트 기준이며, 실제 전송 전에는 발견 dry-run 출력의 바이트를 사용하십시오.

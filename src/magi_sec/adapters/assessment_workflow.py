@@ -10,7 +10,7 @@ from magi_sec.domain.models import AssessmentState, ParticipantRole
 
 from .assessment_compare import load_snapshot, match_prepared_snapshot, participant_metadata
 from .assessment_workspace import PreparedAssessment, collect_assessment, load_prepared_assessment
-from .source_review_plan import RELATION_PLAN_SCHEMA
+from .source_review_plan import GUIDED_PLAN_SCHEMA, RELATION_PLAN_SCHEMA
 
 START_SCHEMA = "magi-assessment-start/1"
 STATUS_SCHEMA = "magi-assessment-status/1"
@@ -73,7 +73,11 @@ def inspect_assessment(run_dir: Path, key: bytes, *, report_path: Path | None = 
     relation_warnings = False
     relation_warning_candidates = []
     source_plan = execution.get("source_review_plan") if execution is not None else None
-    if isinstance(source_plan, dict) and source_plan.get("schema_version") == RELATION_PLAN_SCHEMA:
+    relation_plan = isinstance(source_plan, dict) and (
+        source_plan.get("schema_version") == RELATION_PLAN_SCHEMA
+        or (source_plan.get("schema_version") == GUIDED_PLAN_SCHEMA and "relations" in source_plan)
+    )
+    if relation_plan:
         relation_warnings = source_plan.get("relation_warnings")
         relation_meta = source_plan.get("relations")
         rows = relation_meta.get("candidates") if isinstance(relation_meta, dict) else None
@@ -127,8 +131,7 @@ def inspect_assessment(run_dir: Path, key: bytes, *, report_path: Path | None = 
         "finding_statuses": dict(sorted(Counter(f["status"] for f in report["findings"]).items())),
         "pending_candidates": pending, "hosted_stop_reason": stop_reason,
         **({"relation_plan_warnings": relation_warnings,
-            "relation_warning_candidates": relation_warning_candidates} if isinstance(source_plan, dict) and
-           source_plan.get("schema_version") == RELATION_PLAN_SCHEMA else {}),
+            "relation_warning_candidates": relation_warning_candidates} if relation_plan else {}),
         "has_warnings": bool(report["has_warnings"] or source_warnings or pending or interrupted),
         "provider_sessions_started": 0, "next_action": next_action,
     }

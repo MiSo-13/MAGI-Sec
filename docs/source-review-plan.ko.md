@@ -173,3 +173,12 @@ magi-sec assessment-run --run-dir runs/source-assessment \
 별도 계획으로 처리합니다. CodeGraph/ast-grep 자체 실행 및 인덱스의 정확성은 검증하지
 않습니다. 라이브 Codex/Claude 호환성과 실제 토큰·비용·탐지 품질
 검증은 아직 필요합니다.
+
+## 선택형 프레임워크 지침
+
+`source-review-plan --framework django` 또는 `--framework spring`을
+기존 준비 명령에 추가할 수 있습니다. 선택 시 v3 계획에서 지침의 내용
+다이제스트와 정확한 3인 프롬프트 바이트를 함께 봉인합니다. 관계 확장을
+사용하더라도 기본 지침 비용을 먼저 확보합니다. 실행 명령에서 지침을
+덮어쓸 수 없으며 기존 v1/v2 계획은 그대로 사용 가능합니다.
+[프레임워크 지침 사용법](framework-guidance.ko.md)을 참고하십시오.

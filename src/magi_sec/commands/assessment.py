@@ -31,6 +31,7 @@ from magi_sec.adapters.assessment_workflow import assessment_start_summary, insp
 from magi_sec.adapters.hosted_batch import BatchPlan, ReviewSelectionError, validate_batch_budget
 from magi_sec.adapters.review_profile_config import ProfileReference
 from magi_sec.application.execution import ParticipantConfig
+from magi_sec.application.framework_guidance import FRAMEWORKS, framework_guidance, require_guidance_approval
 from magi_sec.adapters.source_review_plan import SourceReviewPlan
 from magi_sec.adapters.document_io import read_document, write_new_document
 from magi_sec.adapters.artifact_scope import parse_artifact_scope
@@ -300,7 +301,8 @@ def _assessment_run(args: argparse.Namespace) -> int:
         prepared = load_prepared_assessment(args.run_dir, key)
         source_plan = None
         if args.source_review_plan is not None:
-            if any(value is not None for value in (args.source_context, args.source_location, args.approved_context)):
+            if any(value is not None for value in (args.source_context, args.source_location, args.approved_context,
+                                                    args.framework, args.approved_guidance)):
                 raise DetectorInputError("source review plan and single source context are mutually exclusive")
             source_plan = load_source_review_plan(read_source_review_plan(args.source_review_plan), prepared, key)
         if ((source_plan is None and args.approved_context_plan is not None)
@@ -312,11 +314,15 @@ def _assessment_run(args: argparse.Namespace) -> int:
                 or (args.dry_run and args.approved_context is not None)):
             raise DetectorInputError("source context and target location must be supplied together; approve only a live run")
         source_review = None
+        guidance = framework_guidance(args.framework)
+        if guidance is not None and args.source_context is None:
+            raise DetectorInputError("framework guidance requires a single source context or a guided sealed plan")
+        require_guidance_approval(guidance, args.approved_guidance, dry_run=args.dry_run)
         if args.source_context is not None:
             if args.all_candidates or len(args.candidate or ()) != 1:
                 raise DetectorInputError("source context requires one explicit --candidate")
             target, = parse_range_args([args.source_location])
-            source_review = bind_source_review(prepared, plan, key, read_document(args.source_context), target)
+            source_review = bind_source_review(prepared, plan, key, read_document(args.source_context), target, guidance)
         checkpoint_path = args.resume_checkpoint or args.checkpoint_dir
         resume = args.resume_checkpoint is not None
         if args.approved_checkpoint is not None and (not resume or args.dry_run):
@@ -343,6 +349,7 @@ def _assessment_run(args: argparse.Namespace) -> int:
             executables,
             allow_provider_transfer=args.allow_provider_transfer,
             source_review=source_review, approved_context=args.approved_context,
+            approved_guidance=args.approved_guidance,
             source_plan=source_plan, approved_context_plan=args.approved_context_plan,
             review_profile=settings.mode, selection_strategy=strategy, custom_profile=settings.profile_ref,
             checkpoint_dir=checkpoint_path, resume_checkpoint=resume,
@@ -367,6 +374,8 @@ def register_run(subparsers: argparse._SubParsersAction) -> None:
     batch = subparsers.add_parser("assessment-run", help="Run bounded hosted reviews of a sealed assessment.")
     batch.add_argument("--source-context", type=Path, help="Private sealed source context for one anchored source-review candidate.")
     batch.add_argument("--source-location", help="Exact candidate path:start-end within the sealed source selection.")
+    batch.add_argument("--framework", choices=FRAMEWORKS, help="Optional single-context framework checklist; sealed plans select it during preparation.")
+    batch.add_argument("--approved-guidance", help="Exact framework guidance digest from a single-context dry run.")
     batch.add_argument("--approved-context", help="Exact source context seal from a dry run; required for live source transfer.")
     batch.add_argument("--approved-context-plan", help="Exact source review plan seal from the dry run.")
     checkpoint = batch.add_mutually_exclusive_group()

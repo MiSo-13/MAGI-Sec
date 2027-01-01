@@ -184,6 +184,8 @@ magi-sec assessment-run --run-dir runs/synthetic-assessment --all-candidates \
 
 전송 검토 후 `--dry-run` 대신 `--allow-provider-transfer`를 지정하면 독립 세션을 실행하고 통합 보고서를 출력합니다. 전체 대신 `--candidate 후보ID`를 반복해 선택할 수 있습니다. 세션 수와 전체 실행 시간을 제한하지만 API 요청 수나 요금 한도를 보장하지 않습니다. Linux 격리 환경 및 선택한 제공자의 API 인증이 필요하며 실제 호스티드 호환성은 아직 검증되지 않았습니다. [일괄 리뷰 가이드](docs/batch-review.md)
 
+**프레임워크별 검토 지침:** 소스 발견 및 독립 3인 리뷰에 선택형 `--framework django` 또는 `--framework spring`을 적용하여 인증·인가·객체/테넌트 권한·민감 파일 등을 확인할 수 있습니다. 안내 버전과 실제 프롬프트 바이트를 승인·계획에 반영하고, 옵션이 없으면 기존 공통 검토를 유지합니다. [사용법](docs/framework-guidance.ko.md)
+
 **소스 후보 탐지 품질 평가:** `source-benchmark-prepare`로 Spring/Django의 인증·객체 권한·개인 다운로드 캐시 정책에 대한 고정 양성/음성 소스 12개를 준비하고, `source-benchmark-evaluate`로 후보 발견의 정밀도·재현율·오탐·미탐·미해결·중복을 오프라인 비교합니다. [사용법 및 범위](docs/source-benchmark.ko.md) (합성 정적 레이블이며 실제 AI 정확도나 운영 환경 검증을 의미하지 않습니다.)
 
 **중단 후 이어가기:** `assessment-run --checkpoint-dir`으로 역할별 완료 판정을 비공개 저장하고, `--resume-checkpoint --dry-run`으로 남은 역할을 확인한 뒤 상태 봉인을 승인해 재개할 수 있습니다. 완료 역할은 다시 호출하지 않으며 원본 응답·소스 코드를 저장하지 않습니다. [재개 사용법](docs/batch-review.md#resume-an-interrupted-review-optional)

@@ -11,6 +11,7 @@ import tempfile
 
 from magi_sec.application.benchmark import Metrics, Prediction
 from magi_sec.application.detector_identity import DetectorInputError
+from magi_sec.application.framework_guidance import FrameworkGuidance
 
 from .artifact_codec import canonical_json, keyed_digest, sha256_hex
 from .artifact_scope import parse_artifact_scope, SCOPE_SCHEMA
@@ -78,7 +79,8 @@ def _matches(case: SourceCase, proposal: dict) -> bool:
     )
 
 
-def evaluate_source_benchmark(context_path: Path, proposals_path: Path | None, key: bytes) -> dict:
+def evaluate_source_benchmark(context_path: Path, proposals_path: Path | None, key: bytes,
+                              guidance: FrameworkGuidance | None = None) -> dict:
     context = load_source_context(read_document(context_path), key)
     corpus = next((name for name in CORPUS_NAMES if context.scope_id == _SCOPE_PREFIX + name), None)
     if corpus is None or context != _fixture_context(corpus, key):
@@ -130,7 +132,8 @@ def evaluate_source_benchmark(context_path: Path, proposals_path: Path | None, k
         "evaluation_scope": "public_static_fixture_policies_only",
         "proposal_origin_verified": False, "source_executed": False,
         "runtime_policy_verified": False, "coverage": "NOT_ATTESTED",
-        "prompt_bytes": len(discovery_prompt(context)),
+        "prompt_bytes": len(discovery_prompt(context, guidance)),
+        **({"declared_framework_guidance": guidance.summary()} if guidance is not None else {}),
         "matching_policy": {"max_match_lines": MAX_MATCH_LINES, "requires_anchor_overlap": True,
                             "requires_accepted_cwe": True, "one_match_per_case": True},
         "metrics": metrics,
@@ -167,6 +170,8 @@ def render_source_benchmark_markdown(report: dict) -> str:
                      f"{metric['true_negative']} | {metric['false_negative']} | "
                      f"{metric['unresolved_positive']} / {metric['unresolved_negative']} | "
                      f"{display(metric['precision'])} | {display(metric['recall'])} |")
+    if "declared_framework_guidance" in report:
+        lines.extend(["", f"Declared framework guidance: {report['declared_framework_guidance']['framework']}"])
     lines += ["", f"Strict proposal precision: {display(report['strict_proposal_precision'])}",
               "", "| Case | Control | Expected | Prediction | Matched | Unmatched |",
               "| --- | --- | --- | --- | ---: | ---: |"]
