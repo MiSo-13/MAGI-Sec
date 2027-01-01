@@ -26,6 +26,13 @@ MAGI-Sec은 개인 개발자와 기업 보안팀 모두 사용하도록 설계�
 수/요금 한도가 아닙니다. 외부 AI 모델 품질이나 실제 비용 절감률은 아직
 측정하지 않았습니다.
 
+동일한 준비 번들에서 Light와 Deep을 각각 `--dry-run`으로 실행해
+`prompt_workload.planned.application_prompt_bytes`, `by_client` 및
+`over_transport_limit_roles`를 비교하세요. 일반 요청과 승인된 소스
+문맥 요청 모두 같은 단위로 비교됩니다. 재개 미리보기의
+`resume_eligible`은 실제로 다시 시도할 수 있는 역할만 포함합니다.
+어느 경우에도 실제 모델 토큰 수나 결제 금액의 추정치로 해석하지 마세요.
+
 ## 개인 개발: 빠르게 시작
 
 [실사용 시작 가이드](project-quickstart.ko.md)로 자신의 승인된 소스 또는

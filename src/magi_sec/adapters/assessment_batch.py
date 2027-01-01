@@ -20,6 +20,7 @@ from .hosted_batch import (
     HostedBatch, plan_selection, preview_selection,
 )
 from .local_cli import LocalCLIAdapter
+from .prompt_workload import dispatched_role_keys, measure_prompt_workload
 from .review_profile_config import ProfileReference
 from .source_review_context import SourceReviewAdapter, SourceReviewBinding, verify_binding
 from .source_review_plan import SourceReviewPlan, encode_source_review_plan, load_source_review_plan
@@ -138,11 +139,13 @@ def run_batch(
         review_profile=review_profile, selection_strategy=selection_strategy, custom_profile=custom_profile,
     )
     requests = tuple(request for _, request in prepared.requests)
+    workload = measure_prompt_workload(requests, plan.candidate_ids, configs, preview)
     checkpoint = (AssessmentCheckpoint(checkpoint_dir, key, preview, requests, executables)
                   if checkpoint_dir is not None else None)
     with (checkpoint.open(resume=resume_checkpoint, dry_run=False, approved=approved_checkpoint)
           if checkpoint is not None else nullcontext()):
         reused = checkpoint.summary()["completed_roles"] if checkpoint is not None else 0
+        eligible = workload.eligible_keys(requests, checkpoint) if resume_checkpoint else None
         batch = HostedBatch(
             requests, plan, configs, executables,
             allow_provider_transfer=allow_provider_transfer, adapter_factory=factory,
@@ -160,6 +163,7 @@ def run_batch(
                         finding["execution"]["framework_guidance_sha256"] = binding.guidance.summary()["guidance_sha256"]
         report["execution"] = {
             **preview, **batch.summary(),
+            "prompt_workload": workload.summary(resume_eligible=eligible, dispatched=dispatched_role_keys(report)),
             **({"checkpoint": {**checkpoint.summary(), "reused_roles": reused}}
                if checkpoint is not None else {}),
         }

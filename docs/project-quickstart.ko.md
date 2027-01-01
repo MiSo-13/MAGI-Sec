@@ -137,6 +137,10 @@ magi-sec assessment-run \
 기본 세션 예산을 초과하면 실행을 거절합니다. 자세한 조정 방법은
 [모드 가이드](review-modes.ko.md)를 참고하세요.
 
+미리보기의 `prompt_workload`는 AI별 요청 바이트와 프롬프트 크기 제한
+초과 역할을 보여줍니다. 전송 승인 전에 작업량을 비교할 때 사용하세요.
+실제 토큰·요금은 측정하지 않습니다.
+
 매번 동일한 설정을 입력하고 싶지 않다면 오프라인에서
 `magi-sec profile-init --mode light --output my-review.json`으로
 프로필을 생성한 후 `assessment-run --profile my-review.json`으로

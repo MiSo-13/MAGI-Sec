@@ -561,6 +561,17 @@ def render_assessment_markdown(report: dict) -> str:
             f"Stop: {execution['stop_reason']}",
             "",
         ]
+    if "prompt_workload" in report.get("execution", {}):
+        workload = execution["prompt_workload"]
+        lines[6:6] = [
+            f"Application prompt bytes: {workload['planned']['application_prompt_bytes']} planned · "
+            f"{workload['dispatched_attempts']['application_prompt_bytes']} for dispatched role attempts "
+            "(not measured provider tokens, requests or charges).",
+            *([f"Resume eligible prompt bytes: {workload['resume_eligible']['application_prompt_bytes']} · "
+               f"{workload['excluded_from_resume']['application_prompt_bytes']} excluded"]
+              if "resume_eligible" in workload else []),
+            "",
+        ]
     if "checkpoint" in report.get("execution", {}):
         checkpoint = execution["checkpoint"]
         lines[6:6] = [
