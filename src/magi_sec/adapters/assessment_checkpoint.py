@@ -20,6 +20,7 @@ import tempfile
 from magi_sec.application.detector_identity import DetectorInputError
 from magi_sec.application.execution import Client, ParticipantConfig
 from magi_sec.application.review import ReviewRequest
+from magi_sec.application.recovery import incomplete_role_action
 from magi_sec.domain.consensus import POLICY_VERSION
 from magi_sec.domain.models import AssessmentState, ParticipantAssessment, ParticipantRole, Verdict
 
@@ -254,4 +255,64 @@ class AssessmentCheckpoint:
             "in_flight_roles": sum(e["state"] == "IN_FLIGHT" for e in remaining),
             "total_attempts": sum(e["attempts"] for e in entries),
             "max_attempts_per_role": MAX_ATTEMPTS,
+        }
+
+
+    def recovery_preview(self) -> dict:
+        """Read-only attempt inventory for the already verified, locked checkpoint.
+
+        Omit fully complete candidates and all verdict/evidence/run details.
+        This is a projection of authenticated state, not a new approval or
+        a promise of provider invocation count, billing, or successful execution.
+        """
+        summary = self.summary()
+        incomplete = []
+        for ident in self.selected:
+            completed_roles = []
+            remaining_roles = []
+            for role in ParticipantRole:
+                entry = self.data["entries"][ident][role.value]
+                state, attempts = entry["state"], entry["attempts"]
+                if state == AssessmentState.COMPLETED.value:
+                    completed_roles.append(role.value)
+                    continue
+                eligible = self.can_dispatch(self.requests[ident], role)
+                if not eligible:
+                    action = "ATTEMPT_LIMIT_REACHED"
+                elif state == "IN_FLIGHT":
+                    action = "REVIEW_POSSIBLE_PREVIOUS_CHARGE"
+                elif state == "PENDING":
+                    action = "FIRST_ATTEMPT_AFTER_APPROVAL"
+                else:
+                    action = incomplete_role_action(AssessmentState(state))
+                remaining_roles.append({
+                    "role": role.value,
+                    "state": state,
+                    "attempts_used": attempts,
+                    "attempts_remaining": MAX_ATTEMPTS - attempts,
+                    "eligible_next_invocation": eligible,
+                    "previous_call_outcome_uncertain": state == "IN_FLIGHT",
+                    "next_action": action,
+                })
+            if remaining_roles:
+                incomplete.append({"candidate_id": ident, "completed_roles_to_reuse": completed_roles,
+                                   "remaining_roles": remaining_roles})
+        if not summary["remaining_roles"]:
+            next_action = "REGENERATE_REPORT_AFTER_APPROVAL"
+        elif not summary["retryable_roles"]:
+            next_action = "INSPECT_EXHAUSTED_ROLES_NO_NEW_DISPATCH"
+        elif summary["in_flight_roles"]:
+            next_action = "REVIEW_IN_FLIGHT_COST_AND_OBTAIN_APPROVAL"
+        else:
+            next_action = "REVIEW_REMAINING_ROLES_AND_OBTAIN_APPROVAL"
+        return {
+            "max_new_session_attempts": summary["retryable_roles"],
+            "completed_roles_to_reuse": summary["completed_roles"],
+            "fully_completed_candidates": len(self.selected) - len(incomplete),
+            "incomplete_candidates": incomplete,
+            "in_flight_roles_with_uncertain_outcome": summary["in_flight_roles"],
+            "fresh_approval_required": True,
+            "provider_sessions_started": 0,
+            "billing_limit_enforced": False,
+            "next_action": next_action,
         }

@@ -45,7 +45,9 @@ permission to execute security tools.
    Offer `--checkpoint-dir` for a new private local checkpoint outside the
    assessment and assessed repository. For an interrupted checkpoint, show
    `--resume-checkpoint --dry-run` with identical plan settings and explain
-   remaining, in-flight and exhausted roles and possible repeated charges.
+   `checkpoint.recovery.max_new_session_attempts`, remaining, in-flight and
+   exhausted roles and possible repeated charges. Count prior completed roles
+   as reused; never treat an attempt bound as a token or spending cap.
    Obtain explicit fresh transfer consent and the exact `--approved-checkpoint`
    seal (and all source/profile approvals) before live resume. Never edit,
    roll back, combine, or automatically retry checkpoint state.
@@ -59,7 +61,10 @@ permission to execute security tools.
    `assessment-status` and `assessment-collect`; for an existing hosted
    report use `assessment-status --report` with the matching original
    prepared directory. Preserve incomplete roles, warnings and unselected
-   candidates instead of rerunning them blindly. A new subset run is a
+   candidates instead of rerunning them blindly. Inspect `hosted_review` to
+   distinguish selected incomplete roles from intentionally unselected candidates;
+   an old report's checkpoint state is historical, not a current resume preview.
+   A new subset run is a
    separate report, not a combination of earlier votes. Use
    `assessment-policy` only when an operator-managed policy is requested;
    Use `assessment-handoff` with the original prepared bundle and sealed

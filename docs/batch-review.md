@@ -119,6 +119,26 @@ magi-sec assessment-run --run-dir runs/synthetic-assessment \
   invocation attempts each eligible role at most once, with at most three
   attempts per role across that checkpoint. No automatic retries, and no
   provider initialization when no role can be dispatched.
+- Resume dry-run adds `checkpoint.recovery`: `max_new_session_attempts`
+  is the upper bound on new adapter attempts in the next approved invocation,
+  not the full original role count, API requests, token usage or cost.
+  `completed_roles_to_reuse` counts previously validated verdicts (including
+  abstentions). Only incomplete candidates are listed, with completed roles
+  to preserve and the remaining roles' saved state, attempts used/remaining,
+  eligibility and fixed operator advice. Fully completed candidates are
+  counted rather than repeated. An `IN_FLIGHT` marker means the previous
+  call's outcome is uncertain, even when attempts are exhausted. Inspect
+  the state and costs before approving a retry. A preview with zero eligible
+  roles is valid and can show exhausted roles or report regeneration only;
+  exit 0 is not approval or successful security verification.
+- For a previously saved hosted report, `assessment-status --report ...`
+  separates selected incomplete candidates from unselected candidates in
+  `hosted_review` and annotates the incomplete role inventory. Dispatch
+  means entry into the adapter, not proof of a billed API call. The status
+  checks that selection, role states and dispatch counts agree with the
+  sealed report; it never reads a current checkpoint. `REPORT_SNAPSHOT_ONLY`
+  is historical metadata, not a resume decision. Use the matching resume
+  dry-run for current attempt eligibility and any subsequent fresh approval.
 - The checkpoint binds the verified assessment, policy and exact requested
   execution configuration, including approved source context/plan seals.
   Changing these requires a new checkpoint; votes are not transferred across

@@ -357,10 +357,14 @@ def _assessment_run(args: argparse.Namespace) -> int:
                 )
                 with checkpoint.open(resume=resume, dry_run=True):
                     output["checkpoint"] = checkpoint.summary()
+                    if resume:
+                        output["checkpoint"]["recovery"] = checkpoint.recovery_preview()
             sys.stdout.write(json.dumps(output, ensure_ascii=True, indent=2) + "\n")
             return 3 if source_plan is not None and source_plan.relation_warnings else 0
-        print(f"magi-sec: reviewing {len(plan.candidate_ids)} selected candidates "
-              f"({plan.planned_sessions} planned sessions; {plan.max_seconds}s batch budget)",
+        action = "resuming" if resume else "reviewing"
+        sessions = "original role slots; completed checkpoint roles are reused" if resume else "planned sessions"
+        print(f"magi-sec: {action} {len(plan.candidate_ids)} selected candidates "
+              f"({plan.planned_sessions} {sessions}; {plan.max_seconds}s batch budget)",
               file=sys.stderr)
         report = run_batch(
             prepared, key, plan, settings.configs,

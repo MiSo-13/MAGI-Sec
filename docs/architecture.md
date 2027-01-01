@@ -357,7 +357,7 @@ fsync and a held nonblocking file lock prevent partial state publication and
 concurrent cooperative dispatch. Each resume revalidates inputs, requires an
 exact state seal plus all existing transfer approvals, and uses new run IDs
 for incomplete roles, with three attempts per role across a checkpoint.
-Peer votes and checkpoint content are never put in prompts. This is not a
+The locked resume dry-run derives a minimal per-incomplete-candidate attempt inventory without changing checkpoint bytes, binding, or approval rules. The saved-report status separately checks hosted selection and session metadata to distinguish selected incomplete roles from unselected candidates; a report snapshot never authenticates the current checkpoint. Peer votes and checkpoint content are never put in prompts. This is not a
 provider-side exactly-once guarantee, rollback protection, sandbox
 attestation or cross-round cache. See [hosted batch resume](batch-review.md#resume-an-interrupted-review-optional).
 

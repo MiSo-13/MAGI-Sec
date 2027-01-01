@@ -1,6 +1,7 @@
 """Integrated offline entry point: no actual scanner or provider invocation."""
 
 from contextlib import redirect_stderr, redirect_stdout
+from copy import deepcopy
 from io import StringIO
 import json
 import os
@@ -9,8 +10,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from magi_sec.adapters.assessment_workspace import seal_assessment_report
+from magi_sec.application.execution import SessionResult
 from magi_sec.cli import main
-from magi_sec.domain.models import ParticipantRole
+from magi_sec.domain.models import AssessmentState, ParticipantRole
 from test_assessment_batch import KEY, PLAN, SyntheticClient
 
 
@@ -167,6 +170,15 @@ class AssessmentWorkflowTests(unittest.TestCase):
             self.assertEqual(status["completed_candidate_reviews"], 3)
             self.assertEqual(status["incomplete_candidate_reviews"], 5)
             self.assertEqual(status["next_action"], "INSPECT_INCOMPLETE_REPORT")
+            hosted = status["hosted_review"]
+            self.assertEqual(hosted["selected_completed_candidates"], 3)
+            self.assertEqual(hosted["selected_incomplete_candidates"], 0)
+            self.assertEqual(hosted["unselected_candidates"], 5)
+            self.assertEqual(hosted["selected_incomplete_roles"], 0)
+            self.assertEqual(hosted["next_action"], "REVIEW_UNSELECTED_COVERAGE_SEPARATELY")
+            self.assertTrue(all(row["selection"] == "NOT_SELECTED" for row in status["pending_candidates"]))
+            self.assertTrue(all(row["next_action"] == "REVIEW_SCOPE_BEFORE_NEW_SELECTION"
+                                for row in status["pending_candidates"]))
             self.assertEqual(self.invoke(self.status)[1]["completed_candidate_reviews"], 0)
             self.assertEqual(json.loads(saved.read_bytes()), report)
             report["findings"][0]["status"] = "CONFIRMED"
@@ -174,3 +186,94 @@ class AssessmentWorkflowTests(unittest.TestCase):
             self.assertEqual(self.invoke(self.status + ["--report", str(saved)])[0], 2)
             client.assert_not_called()
             process.assert_not_called()
+
+
+    def _failed_hosted_report(self, *, checkpoint=False, cancelled=False):
+        self.assertEqual(self.invoke(self.start)[0], 0)
+        ident = self.manifest()["requests"][0]["candidate_id"]
+        options = ["--candidate", ident, "--max-sessions", "3", "--allow-provider-transfer"]
+        if checkpoint:
+            options += ["--checkpoint-dir", str(self.root / "checkpoint")]
+        def behavior(request, role, run_id, config):
+            if role is ParticipantRole.ANALYZER:
+                state = AssessmentState.CANCELLED if cancelled else AssessmentState.AUTH_FAILED
+                return SessionResult(state, diagnostic="PRIVATE-UNTRUSTED-DIAGNOSTIC")
+            return None
+        with patch("magi_sec.adapters.assessment_batch.LocalCLIAdapter",
+                   side_effect=lambda client, **kw: SyntheticClient(client, behavior)):
+            code, report, err = self.invoke(self.run + options)
+        self.assertEqual(code, 130 if cancelled else 3, err)
+        return report
+
+    def _inspect_saved(self, report):
+        saved = self.root / "report.json"
+        saved.write_text(json.dumps(report))
+        with patch("magi_sec.adapters.assessment_batch.LocalCLIAdapter") as client, \
+                patch("subprocess.Popen") as process:
+            result = self.invoke(self.status + ["--report", str(saved)])
+            client.assert_not_called()
+            process.assert_not_called()
+        return result
+
+    def test_failed_selected_role_is_separate_from_unselected_candidates(self):
+        report = self._failed_hosted_report()
+        code, status, err = self._inspect_saved(report)
+        self.assertEqual(code, 3, err)
+        hosted = status["hosted_review"]
+        self.assertEqual(hosted["selected_candidates"], 1)
+        self.assertEqual(hosted["selected_incomplete_candidates"], 1)
+        self.assertEqual(hosted["unselected_candidates"], 7)
+        self.assertEqual(hosted["selected_incomplete_roles"], 1)
+        self.assertEqual(hosted["dispatched_incomplete_roles"], 1)
+        self.assertEqual(hosted["undispatched_incomplete_roles"], 0)
+        self.assertEqual(hosted["checkpoint_state"], "NOT_RECORDED")
+        self.assertEqual(hosted["next_action"], "REVIEW_FAILURES_BEFORE_NEW_INDEPENDENT_ROUND")
+        self.assertFalse(hosted["resume_authorized"])
+        selected, = [row for row in status["pending_candidates"] if row["selection"] == "SELECTED"]
+        self.assertEqual(selected["incomplete_roles"], [
+            {"role": "MAGI-01", "state": "AUTH_FAILED", "adapter_dispatched": True,
+             "next_action": "CHECK_PROVIDER_CONFIGURATION"}
+        ])
+        self.assertNotIn("PRIVATE-", json.dumps(status))
+
+    def test_cancelled_roles_distinguish_actual_dispatch_from_unlaunched_roles(self):
+        report = self._failed_hosted_report(checkpoint=True, cancelled=True)
+        code, status, err = self._inspect_saved(report)
+        self.assertEqual(code, 3, err)
+        hosted = status["hosted_review"]
+        self.assertEqual(hosted["dispatched_sessions"], 1)
+        self.assertEqual(hosted["dispatched_incomplete_roles"], 1)
+        self.assertEqual(hosted["undispatched_incomplete_roles"], 2)
+        self.assertEqual(hosted["checkpoint_state"], "REPORT_SNAPSHOT_ONLY")
+        self.assertEqual(hosted["next_action"], "INSPECT_CURRENT_CHECKPOINT_DRY_RUN")
+        self.assertFalse(hosted["resume_authorized"])
+        selected, = [row for row in status["pending_candidates"] if row["selection"] == "SELECTED"]
+        roles = {row["role"]: row for row in selected["incomplete_roles"]}
+        self.assertTrue(roles["MAGI-01"]["adapter_dispatched"])
+        for name in ("MAGI-02", "MAGI-03"):
+            self.assertFalse(roles[name]["adapter_dispatched"])
+            self.assertEqual(roles[name]["next_action"], "REVIEW_BATCH_INTERRUPTION")
+        # Historical inspection does not demand access to mutable checkpoint state.
+        (self.root / "checkpoint" / "state.json").unlink()
+        self.assertEqual(self._inspect_saved(report)[1]["hosted_review"], hosted)
+
+    def test_inconsistent_resealed_hosted_inventory_fails_closed(self):
+        report = self._failed_hosted_report()
+        for change in ("selection", "session_state", "dispatch_count", "duplicate_role", "unexpected_reuse"):
+            with self.subTest(change=change):
+                forged = deepcopy(report)
+                chosen = next(f for f in forged["findings"] if f["execution"]["selected"])
+                if change == "selection":
+                    chosen["execution"]["selected"] = False
+                elif change == "session_state":
+                    chosen["execution"]["sessions"][0]["state"] = "COMPLETED"
+                elif change == "dispatch_count":
+                    forged["execution"]["dispatched_sessions"] = 0
+                elif change == "duplicate_role":
+                    chosen["execution"]["sessions"][1]["role"] = "MAGI-01"
+                elif change == "unexpected_reuse":
+                    chosen["execution"]["sessions"][1]["reused"] = True
+                code, out, err = self._inspect_saved(seal_assessment_report(forged, KEY))
+                self.assertEqual(code, 2, err)
+                self.assertEqual(out, "")
+                self.assertIn("invalid hosted assessment recovery inventory", err)

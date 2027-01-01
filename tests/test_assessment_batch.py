@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from magi_sec.adapters.assessment_batch import plan_batch, run_batch
+from magi_sec.adapters.assessment_workflow import inspect_assessment
 from magi_sec.adapters.assessment_workspace import load_prepared_assessment, prepare_assessment
 from magi_sec.application.detector_identity import DetectorInputError
 from magi_sec.application.execution import Client, ParticipantConfig, SessionResult
@@ -450,6 +451,7 @@ class BatchTests(unittest.TestCase):
             code, preview, err = self.invoke([*args, "--dry-run"])
             self.assertEqual(code, 0, err)
             self.assertEqual(preview["checkpoint"]["retryable_roles"], 3)
+            self.assertNotIn("recovery", preview["checkpoint"])
             self.assertFalse(path.exists())
             factory.assert_not_called()
             code, first, err = self.invoke([*args, "--allow-provider-transfer"])
@@ -469,7 +471,24 @@ class BatchTests(unittest.TestCase):
             self.assertEqual(code, 0, err)
             seal = preview["checkpoint"]["checkpoint_hmac_sha256"]
             self.assertEqual(preview["checkpoint"]["retryable_roles"], 1)
+            recovery = preview["checkpoint"]["recovery"]
+            self.assertEqual(recovery["max_new_session_attempts"], 1)
+            self.assertEqual(recovery["completed_roles_to_reuse"], 2)
+            self.assertEqual(recovery["incomplete_candidates"], [{
+                "candidate_id": self.ids[0], "completed_roles_to_reuse": ["MAGI-01", "MAGI-02"],
+                "remaining_roles": [{"role": "MAGI-03", "state": "AUTH_FAILED", "attempts_used": 1,
+                    "attempts_remaining": 2, "eligible_next_invocation": True,
+                    "previous_call_outcome_uncertain": False, "next_action": "CHECK_PROVIDER_CONFIGURATION"}],
+            }])
+            self.assertTrue(recovery["fresh_approval_required"])
+            self.assertEqual(recovery["provider_sessions_started"], 0)
+            self.assertNotIn("evidence_ids", json.dumps(recovery))
+            self.assertNotIn("run_id", json.dumps(recovery))
             factory.reset_mock()
+            before = state.read_bytes()
+            self.assertEqual(self.invoke([*resume, "--dry-run"])[1]["checkpoint"], preview["checkpoint"])
+            self.assertEqual(state.read_bytes(), before)
+            factory.assert_not_called()
             self.assertEqual(self.invoke([*resume, "--allow-provider-transfer"])[0], 2)
             factory.assert_not_called()
             code, second, err = self.invoke([*resume, "--allow-provider-transfer", "--approved-checkpoint", seal])
@@ -485,6 +504,14 @@ class BatchTests(unittest.TestCase):
             old, new = first["findings"][0]["participants"], second["findings"][0]["participants"]
             self.assertEqual(old[:2], new[:2])
             self.assertEqual(second["findings"][0]["votes"]["vulnerable"], 2)
+            saved = self.bundle.parent / "resumed-report.json"
+            saved.write_text(json.dumps(second))
+            hosted = inspect_assessment(self.bundle, KEY, report_path=saved)["hosted_review"]
+            self.assertEqual(hosted["reused_roles"], 2)
+            self.assertEqual(hosted["dispatched_sessions"], 1)
+            self.assertEqual(hosted["selected_completed_candidates"], 1)
+            self.assertEqual(hosted["unselected_candidates"], 7)
+            self.assertEqual(hosted["checkpoint_state"], "REPORT_SNAPSHOT_ONLY")
             factory.reset_mock()
             self.assertEqual(self.invoke([*resume, "--allow-provider-transfer", "--approved-checkpoint", seal])[0], 2)
             code, third, err = self.invoke([*resume, "--allow-provider-transfer", "--approved-checkpoint",
@@ -492,6 +519,13 @@ class BatchTests(unittest.TestCase):
             self.assertEqual(code, 3, err)
             self.assertEqual(third["execution"]["dispatched_sessions"], 0)
             self.assertEqual(third["execution"]["checkpoint"]["reused_roles"], 3)
+            code, done, err = self.invoke([*resume, "--dry-run"])
+            self.assertEqual(code, 0, err)
+            recovery = done["checkpoint"]["recovery"]
+            self.assertEqual(recovery["max_new_session_attempts"], 0)
+            self.assertEqual(recovery["fully_completed_candidates"], 1)
+            self.assertEqual(recovery["incomplete_candidates"], [])
+            self.assertEqual(recovery["next_action"], "REGENERATE_REPORT_AFTER_APPROVAL")
             factory.assert_not_called()
 
     def test_checkpoint_crash_in_flight_visible_and_retried_with_fresh_id(self):
@@ -507,6 +541,16 @@ class BatchTests(unittest.TestCase):
             self.assertEqual(code, 0, err)
             checkpoint = preview["checkpoint"]
             self.assertEqual((checkpoint["completed_roles"], checkpoint["in_flight_roles"], checkpoint["total_attempts"]), (1, 1, 2))
+            recovery = checkpoint["recovery"]
+            self.assertEqual(recovery["in_flight_roles_with_uncertain_outcome"], 1)
+            self.assertEqual(recovery["max_new_session_attempts"], 2)
+            rows = recovery["incomplete_candidates"][0]["remaining_roles"]
+            self.assertEqual([row["state"] for row in rows], ["IN_FLIGHT", "PENDING"])
+            self.assertEqual([row["attempts_used"] for row in rows], [1, 0])
+            self.assertTrue(rows[0]["previous_call_outcome_uncertain"])
+            self.assertEqual(rows[0]["next_action"], "REVIEW_POSSIBLE_PREVIOUS_CHARGE")
+            self.assertFalse(rows[1]["previous_call_outcome_uncertain"])
+            self.assertEqual(rows[1]["next_action"], "FIRST_ATTEMPT_AFTER_APPROVAL")
             self.clients[Client.CODEX].behavior = None
             code, report, err = self.invoke([*resume, "--allow-provider-transfer", "--approved-checkpoint",
                                             checkpoint["checkpoint_hmac_sha256"]])
@@ -558,9 +602,50 @@ class BatchTests(unittest.TestCase):
             self.assertEqual(code, 0, err)
             checkpoint = preview["checkpoint"]
             self.assertEqual((checkpoint["exhausted_roles"], checkpoint["retryable_roles"], checkpoint["total_attempts"]), (1, 0, 5))
+            recovery = checkpoint["recovery"]
+            self.assertEqual(recovery["next_action"], "INSPECT_EXHAUSTED_ROLES_NO_NEW_DISPATCH")
+            self.assertEqual(recovery["max_new_session_attempts"], 0)
+            row, = recovery["incomplete_candidates"][0]["remaining_roles"]
+            self.assertEqual((row["attempts_used"], row["attempts_remaining"]), (3, 0))
+            self.assertEqual(row["next_action"], "ATTEMPT_LIMIT_REACHED")
+            self.assertFalse(row["eligible_next_invocation"])
             factory.reset_mock()
             code, report, err = self.invoke([*resume, "--allow-provider-transfer", "--approved-checkpoint",
                                             checkpoint["checkpoint_hmac_sha256"]])
             self.assertEqual(code, 3, err)
             self.assertEqual(report["execution"]["dispatched_sessions"], 0)
+            saved = self.bundle.parent / "exhausted-report.json"
+            saved.write_text(json.dumps(report))
+            inspected = inspect_assessment(self.bundle, KEY, report_path=saved)
+            self.assertEqual(inspected["hosted_review"]["reported_attempt_limit_roles"], 1)
+            self.assertEqual(inspected["hosted_review"]["reused_roles"], 2)
+            selected, = [row for row in inspected["pending_candidates"] if row["selection"] == "SELECTED"]
+            self.assertEqual(selected["incomplete_roles"][0]["next_action"], "CHECKPOINT_ATTEMPT_LIMIT")
+            factory.assert_not_called()
+
+
+    def test_checkpoint_recovery_omits_fully_completed_candidates(self):
+        def behavior(request, role, run_id, config):
+            if request.candidate.candidate_id == self.ids[1] and role is ParticipantRole.AUDITOR:
+                return SessionResult(AssessmentState.TIMEOUT)
+        self.clients[Client.CLAUDE].behavior = behavior
+        path = self.bundle.parent / "checkpoint"
+        args = ["--candidate", self.ids[0], "--candidate", self.ids[1],
+                "--max-sessions", "6", "--auditor", "claude"]
+        with self.factory() as factory:
+            code, _, err = self.invoke([*args, "--checkpoint-dir", str(path), "--allow-provider-transfer"])
+            self.assertEqual(code, 3, err)
+            factory.reset_mock()
+            code, result, err = self.invoke([*args, "--resume-checkpoint", str(path), "--dry-run"])
+            self.assertEqual(code, 0, err)
+            recovery = result["checkpoint"]["recovery"]
+            self.assertEqual(recovery["fully_completed_candidates"], 1)
+            self.assertEqual(recovery["completed_roles_to_reuse"], 5)
+            self.assertEqual(recovery["max_new_session_attempts"], 1)
+            pending, = recovery["incomplete_candidates"]
+            self.assertEqual(pending["candidate_id"], self.ids[1])
+            remaining, = pending["remaining_roles"]
+            self.assertEqual(remaining["next_action"], "REVIEW_TIMEOUT_AND_COST")
+            self.assertFalse(recovery["billing_limit_enforced"])
+            self.assertNotIn(self.ids[0], json.dumps(recovery))
             factory.assert_not_called()
