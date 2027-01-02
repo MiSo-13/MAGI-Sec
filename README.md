@@ -34,7 +34,7 @@ For each candidate, three separately operated review sessions vote independently
 
 ### 1. Install
 
-Requires Python 3.12+. WSL2 is optional on Windows. Native Windows/macOS have offline and manual review paths (native validation pending). WSL2 is useful for Linux source snapshots and meeting automated review isolation requirements. See [platform installation and compatibility](docs/platforms.md).
+Requires Python 3.12+. WSL2 is optional on Windows. Native Windows/macOS offline workflows passed hosted runner validation with Python 3.13; manual AI client invocation is not yet verified. WSL2 is useful for Linux source snapshots and meeting automated review isolation requirements. See [platform installation and compatibility](docs/platforms.md).
 
 The commands below use a Linux/macOS/WSL2/ChromeOS Linux shell. For Windows PowerShell, follow the [native quickstart](docs/platforms.md#windows).
 

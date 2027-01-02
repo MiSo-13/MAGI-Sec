@@ -7,6 +7,17 @@ single-provider use. This is an experimental adapter, not a released or validate
 autonomous scanner. Keep the [manual review](manual-review.md) workflow for other
 platforms or when the requirements below cannot be met.
 
+Passing the native Windows/macOS offline tests does not enable this runner.
+The [Codex Windows sandbox](https://learn.chatgpt.com/docs/windows/windows-sandbox)
+and [Claude Code command sandbox](https://code.claude.com/docs/en/sandboxing)
+are not verified whole-client isolation backends for MAGI. A future native
+backend must enforce fresh per-role workspaces, no host credentials or project
+reads beyond explicitly supplied input, tool/config isolation, offline probes,
+explicit hosted transfer and bounded process-tree termination. It must pass
+real local positive/negative isolation and client acceptance tests before
+activation. Until then use manual review, or run the entire harness in an
+operator-controlled Linux environment that passes the existing isolation probe.
+
 ## Requirements and authentication
 
 - Linux with Python 3.12+, a trusted native Bubblewrap binary (`bwrap`) supporting

@@ -84,7 +84,7 @@ can instead be provided to three isolated sessions. See the [source discovery gu
 
 [Source snapshots](source-snapshot.ko.md) capture only explicitly selected
 regular UTF-8 files within a declared source scope on Linux or macOS (native
-macOS validation pending). On macOS, bounded descriptor-relative entry-name
+macOS snapshot regression validated on the specified hosted runner). On macOS, bounded descriptor-relative entry-name
 checks reject case/Unicode aliases before reading. Descriptor-relative
 no-follow opens, link/type checks, allowlisted file types and bounded reads
 enforce that selection; no recursive traversal or source bytes are retained.

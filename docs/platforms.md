@@ -2,15 +2,16 @@
 
 [한국어](platforms.ko.md)
 
-Python 3.12+ is required. Native Windows and macOS offline workflows are
-compatibility targets; actual runs on Windows, macOS, WSL2 and ChromeOS are
-not yet verified.
+Python 3.12+ is required. Native Windows and macOS offline workflows passed
+Python 3.13 hosted runner checks. WSL2, ChromeOS, other OS versions and
+native Python 3.12 checks remain unverified. See the
+[recorded acceptance results](release-validation.ko.md#네이티브-운영체제-검증-2027-01-02).
 
 | Environment | Installed skills and offline CLI | Automated independent review |
 | --- | --- | --- |
 | Linux | Locally validated | Experimental; real hosted validation pending |
-| Windows native | Target, validation pending | Not supported natively |
-| macOS native | Target, including source snapshots; validation pending | Not supported natively |
+| Windows native | Windows Server 2025 x64 offline checks passed | Not supported natively |
+| macOS native | macOS 26 ARM64 offline and snapshot checks passed | Not supported natively |
 | Windows WSL2 | Linux workflow target, validation pending | Only if isolation checks pass |
 | ChromeOS Linux | Linux workflow target, validation pending | Only if isolation checks pass |
 

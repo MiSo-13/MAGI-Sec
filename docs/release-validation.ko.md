@@ -86,3 +86,31 @@ Windows·macOS 오프라인, WSL2·ChromeOS의 수동 검증은
 피드백은 검증하지 않았다. 위 기록은 [1차 완료 기준](v0.1-completion.ko.md)의
 오프라인 배포 및 CLI 검증 부분에만 해당하며 전체 출시 승인이나
 운영 적합성을 선언하지 않는다. 버전·태그·릴리스는 변경하지 않았다.
+
+
+## 네이티브 운영체제 검증 (2027-01-02)
+
+PR #47 병합 커밋 `9e0224e0c081343ad9df1bffa4f500a8164796d2`에서
+기존 CI를 각 운영체제별로 수동 실행했다. Python 3.13.17을 사용했으며
+패키지 설치와 실제 호스티드 OS의 오프라인 테스트 결과를 확인했다.
+기본 PR CI는 Linux 1개 작업으로 유지한다.
+
+| 검증 | [Windows #50](https://github.com/MiSo-13/MAGI-Sec/actions/runs/53236886621) | [macOS #51](https://github.com/MiSo-13/MAGI-Sec/actions/runs/53237030932) |
+| --- | --- | --- |
+| 환경 | Windows Server 2025 x64 (10.0.26100) | macOS 26.7.3 ARM64 |
+| 패키지 설치 | 통과 | 통과 |
+| 플랫폼 테스트 | 11 통과 / 3 건너뜀 | 13 통과 / 1 건너뜀 |
+| macOS 소스 스냅샷 회귀 | 적용 대상 아님 | 13 통과 |
+| 설치 CLI 오프라인 스모크 | 통과 | 통과 |
+
+Windows에서 실제 junction 거부를 확인했다. Windows에서 건너뛴 3개는
+POSIX 디스크립터 테스트이며, macOS에서 건너뛴 1개는 Windows junction
+테스트다. 스모크는 합성 데이터의 양쪽 스킬 설치, 후보 준비·미리보기,
+수동 판정 집계·보고서·재검증을 확인한다. 별도의 Linux 전체 회귀는
+PR #47 [CI #49](https://github.com/MiSo-13/MAGI-Sec/actions/runs/53236364506)에서 통과했다.
+
+이 결과는 위 러너 및 Python 버전의 오프라인 호환성 검증이다. Windows
+10/11 개인 PC, 다른 macOS 버전/CPU, 네이티브 Python 3.12, WSL2 및
+ChromeOS 실제 장치, AI 클라이언트 호출·격리·스캐너 실행·실제 취약점
+탐지 품질은 검증하지 않았다. 네이티브 Windows/macOS 자동 실행은
+활성화하지 않는다. 전체 출시 기준은 아직 미완료다.
