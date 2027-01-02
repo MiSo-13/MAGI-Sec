@@ -16,9 +16,22 @@ MAGI-Sec은 AI 보안 점검을 관리하는 **하네스**입니다. 스캐너�
 | 이전 점검과 비교하고 싶음 | [재검증](assessment-retest.md) |
 
 [설치 방법](../README.ko.md#빠른-시작)에 따라 Python 3.12 이상
-가상환경에 MAGI-Sec을 설치합니다. 개인 개발자는 Light 모드와
-사용 중인 AI 클라이언트 하나만으로 시작할 수 있습니다. 기업 정책
-파일, CodeGraph, ast-grep 및 여러 AI 클라이언트는 필수가 아닙니다.
+가상환경에 MAGI-Sec을 설치합니다. 아래 명령은 POSIX 셸 예제입니다.
+Windows에서는 [WSL2 없이 PowerShell로 시작하기](platforms.ko.md#windows에서-첫-점검-wsl2-없이)를
+참고하세요.
+
+AI 클라이언트를 이미 사용한다면 점검할 프로젝트에 스킬을 설치합니다.
+MAGI-Sec을 설치한 가상환경에서 프로젝트 경로를 지정하세요.
+
+```bash
+magi-sec install-skill --project /path/to/approved-project --client codex --skill all
+```
+
+Claude Code는 `--client claude`, 둘 다 사용하려면 `--client both`를
+선택합니다. 스킬은 MAGI-Sec 저장소가 아니라 점검할 프로젝트에 설치됩니다.
+프로젝트를 열어 승인된 범위에서 `magi-assess`로 Light 점검을 요청하세요.
+수동 독립 세션을 기본 시작 방법으로 권장합니다. 별도 자동 실행 환경,
+기업 정책 파일, CodeGraph, ast-grep 또는 두 종류의 AI 클라이언트는 필요하지 않습니다.
 
 점검 결과가 어떻게 합쳐지는지도 보려면 MAGI-Sec 저장소에서 예제
 판정 파일을 수집해 보세요.
@@ -93,6 +106,15 @@ magi-sec assessment-run --run-dir "$RUN" --mode light --client codex --dry-run
 작업량 미리보기는 실제 토큰 수나 결제 금액을 측정하지 않습니다.
 
 ## 4. 독립 검토 실행 방법 선택
+
+| 사용 환경 | 권장 경로 |
+| --- | --- |
+| 기존 Codex/Claude 구독이나 로그인 사용 | 수동 독립 검토 |
+| 네이티브 Windows 또는 macOS | 수동 독립 검토 (자동 실행 미지원) |
+| 격리 조건을 충족하는 Linux 환경과 별도 API 인증 | 실험적 자동 검토 |
+
+스킬 설치나 `assessment-start`는 세 AI 세션을 자동 시작하지 않습니다.
+실제 클라이언트 스킬 발견·호출은 아직 출시 전 검증 대상입니다.
 
 ### 수동 검토 — 기존 Codex·Claude 세션 사용
 

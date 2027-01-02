@@ -19,7 +19,13 @@ See the [documentation index](README.md) for the implemented workflows.
 
 ## Before the first release
 
-- Reproduce the [offline distribution validation](release-validation.ko.md) in clean environments.
+The feature baseline is frozen. The [validation record](release-validation.ko.md)
+documents installed-package regressions, offline CLI smoke tests and native
+Windows/macOS Python 3.13 runner results. Those results do not validate actual
+AI clients or scanners. Remaining work is acceptance and release-blocking
+fixes, not new adapters or additional workflow features.
+
+- Reproduce the [offline distribution validation](release-validation.ko.md) in the remaining clean environments, including WSL2 and ChromeOS Linux.
 - Verify actual Codex and Claude skill discovery, independent single-client
   and mixed hosted reviews, authentication, isolation and failure handling.
 - Verify the constrained Nuclei fixture and actual scanner import compatibility;

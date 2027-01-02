@@ -84,7 +84,7 @@ Approve any hosted-client access to project data before opening Codex or Claude 
 
 With existing scanner results, start from an authorized report or plan. Without scanner results, [magi-discover](docs/source-discovery.ko.md) can guide read-only source candidate discovery.
 
-The four skills are `magi-assess` (workflow), `magi-discover` (candidate discovery), `magi-review` (one independent role), and `magi-setup` (optional tool setup). Installing them does not automatically start three sessions. Use the [manual independent review workflow](docs/manual-review.md) or the [experimental automated batch runner](docs/batch-review.md) for that step.
+The four skills are `magi-assess` (workflow), `magi-discover` (candidate discovery), `magi-review` (one independent role), and `magi-setup` (optional tool setup). Installing them does not automatically start three sessions. Start with [manual independent review](docs/manual-review.md) in your existing AI client; this is the intended path for native Windows/macOS and subscription login. Choose the [experimental automated batch runner](docs/batch-review.md) only if you have a compatible Linux isolation environment and API credentials.
 
 ## Choose review effort
 

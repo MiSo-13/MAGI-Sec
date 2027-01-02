@@ -369,9 +369,12 @@ The locked resume dry-run derives a minimal per-incomplete-candidate attempt inv
 provider-side exactly-once guarantee, rollback protection, sandbox
 attestation or cross-round cache. See [hosted batch resume](batch-review.md#resume-an-interrupted-review-optional).
 
-The offline application-prompt workload summary is derived from the runtime
-prompt builder (or the verified source preview's exact role byte sizes).
-It is attached separately from the canonical checkpoint binding. Resume
+The assessment coordinator, dry run and live runner share
+`assessment_batch.measure_batch_preview`. It returns the original execution
+plan, prepared requests and the offline application-prompt workload derived
+from the runtime prompt builder (or the verified source preview's exact
+role byte sizes). Display fields are attached to a separate output mapping;
+the canonical checkpoint binding retains only the original execution plan. Resume
 eligibility is computed under the same lock, and the sealed execution report
 records sizes associated with adapter entry, not measured provider usage.
 This accounting retains no raw prompts and adds no transfer authority,

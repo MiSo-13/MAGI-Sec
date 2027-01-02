@@ -5,11 +5,13 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from collections import Counter
 from contextlib import nullcontext
+from dataclasses import dataclass
 from pathlib import Path
 
 from magi_sec.application.detector_identity import DetectorInputError
 from magi_sec.application.execution import Client, ParticipantConfig
 from magi_sec.application.framework_guidance import require_guidance_approval
+from magi_sec.application.review import ReviewRequest
 from magi_sec.application.review_profiles import PROFILES
 from magi_sec.domain.models import ParticipantRole
 
@@ -20,7 +22,7 @@ from .hosted_batch import (
     HostedBatch, plan_selection, preview_selection,
 )
 from .local_cli import LocalCLIAdapter
-from .prompt_workload import dispatched_role_keys, measure_prompt_workload
+from .prompt_workload import PromptWorkload, dispatched_role_keys, measure_prompt_workload
 from .review_profile_config import ProfileReference
 from .source_review_context import SourceReviewAdapter, SourceReviewBinding, verify_binding
 from .source_review_plan import SourceReviewPlan, encode_source_review_plan, load_source_review_plan
@@ -91,6 +93,32 @@ def preview_batch(
     }
 
 
+@dataclass(frozen=True, slots=True)
+class MeasuredBatchPreview:
+    """Keep the checkpoint-bound execution plan separate from derived accounting."""
+
+    execution_plan: dict
+    requests: tuple[ReviewRequest, ...]
+    workload: PromptWorkload
+
+
+def measure_batch_preview(
+    prepared: PreparedAssessment, plan: BatchPlan,
+    configs: Mapping[ParticipantRole, ParticipantConfig],
+    *, source_review: SourceReviewBinding | None = None, source_plan: SourceReviewPlan | None = None,
+    review_profile: str | None = None, selection_strategy: str | None = None,
+    custom_profile: ProfileReference | None = None,
+) -> MeasuredBatchPreview:
+    """Produce the same canonical preview and workload for start, dry run and live execution."""
+    preview = preview_batch(
+        prepared, plan, configs, source_review=source_review, source_plan=source_plan,
+        review_profile=review_profile, selection_strategy=selection_strategy, custom_profile=custom_profile,
+    )
+    requests = tuple(request for _, request in prepared.requests)
+    workload = measure_prompt_workload(requests, plan.candidate_ids, configs, preview)
+    return MeasuredBatchPreview(preview, requests, workload)
+
+
 def run_batch(
     prepared: PreparedAssessment, key: bytes, plan: BatchPlan,
     configs: Mapping[ParticipantRole, ParticipantConfig],
@@ -134,20 +162,18 @@ def run_batch(
         raise DetectorInputError("hosted assessment requires explicit provider transfer consent")
     if checkpoint_dir is None and (resume_checkpoint or approved_checkpoint is not None):
         raise DetectorInputError("checkpoint resume requires a checkpoint directory")
-    preview = preview_batch(
+    measured = measure_batch_preview(
         prepared, plan, configs, source_review=source_review, source_plan=source_plan,
         review_profile=review_profile, selection_strategy=selection_strategy, custom_profile=custom_profile,
     )
-    requests = tuple(request for _, request in prepared.requests)
-    workload = measure_prompt_workload(requests, plan.candidate_ids, configs, preview)
-    checkpoint = (AssessmentCheckpoint(checkpoint_dir, key, preview, requests, executables)
+    checkpoint = (AssessmentCheckpoint(checkpoint_dir, key, measured.execution_plan, measured.requests, executables)
                   if checkpoint_dir is not None else None)
     with (checkpoint.open(resume=resume_checkpoint, dry_run=False, approved=approved_checkpoint)
           if checkpoint is not None else nullcontext()):
         reused = checkpoint.summary()["completed_roles"] if checkpoint is not None else 0
-        eligible = workload.eligible_keys(requests, checkpoint) if resume_checkpoint else None
+        eligible = measured.workload.eligible_keys(measured.requests, checkpoint) if resume_checkpoint else None
         batch = HostedBatch(
-            requests, plan, configs, executables,
+            measured.requests, plan, configs, executables,
             allow_provider_transfer=allow_provider_transfer, adapter_factory=factory,
             checkpoint=checkpoint,
         )
@@ -162,8 +188,10 @@ def run_batch(
                     if binding.guidance is not None:
                         finding["execution"]["framework_guidance_sha256"] = binding.guidance.summary()["guidance_sha256"]
         report["execution"] = {
-            **preview, **batch.summary(),
-            "prompt_workload": workload.summary(resume_eligible=eligible, dispatched=dispatched_role_keys(report)),
+            **measured.execution_plan, **batch.summary(),
+            "prompt_workload": measured.workload.summary(
+                resume_eligible=eligible, dispatched=dispatched_role_keys(report),
+            ),
             **({"checkpoint": {**checkpoint.summary(), "reused_roles": reused}}
                if checkpoint is not None else {}),
         }
