@@ -31,12 +31,12 @@ OPTIONS = {"engine_version": "synthetic-agent", "rules_version": "checklist-1",
            "observed_at": "2026-01-01T00:00:00Z"}
 
 
-@unittest.skipUnless(sys.platform.startswith("linux"), "source snapshots require Linux")
+@unittest.skipUnless(sys.platform in ("linux", "darwin"), "source snapshots require Linux or macOS")
 class SourceSnapshotTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = Path(temp.name).resolve()
         self.project = self.root / "project"
         (self.project / "src").mkdir(parents=True)
         (self.project / SOURCE).write_bytes(b"# PRIVATE-SYNTHETIC-CONTEXT\r\nline2\nline3\n")
@@ -179,7 +179,7 @@ class SourceSnapshotTests(unittest.TestCase):
         with self.assertRaisesRegex(DetectorInputError, "contents changed"):
             self.verify(raw)
         path.unlink()
-        with self.assertRaises(OSError):
+        with self.assertRaises((OSError, DetectorInputError)):
             self.verify(raw)
 
     def test_create_verify_cli_private_no_overwrite(self):

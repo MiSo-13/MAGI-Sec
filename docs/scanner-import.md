@@ -60,7 +60,7 @@ prefixes or duplicate aliases are rejected. Absolute paths, traversal
 components, empty segments and ambiguous path syntax are not imported. The
 default POSIX format still rejects backslashes.
 
-For **Semgrep and Gitleaks only**, an operator may explicitly add
+For **Semgrep, Gitleaks and unanchored AI source proposals only**, an operator may explicitly add
 `"path_style": "windows-relative"` to the source manifest. Repository-relative
 Windows separators are then converted to canonical POSIX separators for
 scope matching and candidate identity. For example, `src\handlers.py`
@@ -69,7 +69,7 @@ exact-case; case-overlapping scope prefixes are refused. Absolute,
 drive-relative, UNC, device and traversal paths, alternate streams and
 ambiguous Windows filenames remain invalid. No filesystem path is resolved
 or opened, and the original scope bytes still bind the manifest. IaC,
-AI-source proposals and anchored snapshots retain their POSIX requirements.
+anchored AI-source proposals and source snapshots retain their POSIX requirements.
 Generate Semgrep and Gitleaks results relative to the approved checkout root;
 use separate scopes for different repositories. The importer neither resolves
 nor reads the paths. [IaC adapters](iac-import.md) also require a declared original absolute scan root and validate reported paths against it.

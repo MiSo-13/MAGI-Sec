@@ -12,6 +12,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import sys
 import time
 
 from magi_sec.application.detector_identity import DetectorInputError, safe_label
@@ -22,7 +23,7 @@ from .assessment_compare import load_snapshot, match_prepared_snapshot, particip
 from .assessment_workspace import load_prepared_assessment
 from .process import bounded_process
 from .source_snapshot import (
-    SnapshotFile, _parse_snapshot, _root_directory, _directory_flags, verify_source_snapshot,
+    SnapshotFile, _NameLookup, _parse_snapshot, _root_directory, _directory_flags, verify_source_snapshot,
 )
 
 REVISION_SCHEMA = "magi-assessment-revision/1"
@@ -34,8 +35,11 @@ _OID = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 
 class _Git:
     def __init__(self, root: Path, executable: Path) -> None:
+        # Snapshot portability does not extend the existing Git subprocess boundary.
+        if sys.platform != "linux":
+            raise DetectorInputError("revision check requires Linux")
         # Standard local repository only: no .git redirect file or symlink.
-        with _root_directory(root) as fd:
+        with _root_directory(root, _NameLookup()) as fd:
             git_fd = os.open(".git", _directory_flags(), dir_fd=fd)
             os.close(git_fd)
         if not executable.is_absolute() or not executable.is_file() or not os.access(executable, os.X_OK):

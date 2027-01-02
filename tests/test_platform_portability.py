@@ -14,8 +14,13 @@ from unittest.mock import patch
 
 from magi_sec.adapters.artifact_scope import parse_artifact_scope, windows_relative_path
 from magi_sec.adapters.assessment_workspace import prepare_assessment_document
+from magi_sec.adapters.assessment_revision import _Git
 from magi_sec.adapters.document_io import read_document, require_directory, write_new_document
 from magi_sec.adapters.scanner_import import import_gitleaks, import_semgrep
+from magi_sec.adapters.source_review_import import import_source_review
+from magi_sec.adapters.source_snapshot import (
+    _NameLookup, create_source_snapshot, encode_snapshot, verify_source_snapshot,
+)
 from magi_sec.application.detector_identity import DetectorInputError
 from magi_sec.application.detector_report import render_detector_report
 from magi_sec.application.review import ReviewInputError
@@ -188,6 +193,93 @@ class WindowsReportPathTests(unittest.TestCase):
                     bad = scan(path)
                     self.assertEqual(bad.candidates, ())
                     self.assertEqual(bad.counts[warning], 1)
+
+
+class WindowsSourceProposalTests(unittest.TestCase):
+    def test_windows_ai_paths_are_metadata_only_and_exact_scope(self):
+        scope_doc = json.loads((ROOT / "examples/source-review/scope.json").read_text(encoding="utf-8"))
+        posix = parse_artifact_scope(raw(scope_doc), "source")
+        scope_doc["path_style"] = "windows-relative"
+        win = parse_artifact_scope(raw(scope_doc), "source")
+        def report(scope, path):
+            return import_source_review(raw({
+                "schema_version": "magi-source-candidates/1", "state": "COMPLETED",
+                "candidates": [{"path": path, "start_line": 1, "end_line": 2,
+                                "cwe_id": "CWE-862", "severity": "medium"}],
+            }), scope, KEY, engine_version="synthetic", rules_version="synthetic", observed_at=OBSERVED)
+        # The import must never read the proposed path or launch a client.
+        with patch.object(Path, "open", side_effect=AssertionError("source file read")), \
+                patch("subprocess.Popen", side_effect=AssertionError("client launched")):
+            expected = report(posix, "src/example.py")
+            actual = report(win, r"src\example.py")
+            self.assertEqual(len(actual.candidates), 1)
+            self.assertEqual(actual.candidates[0].candidate_id, expected.candidates[0].candidate_id)
+            self.assertEqual(actual.candidates[0].evidence_validation, "UNVALIDATED")
+            self.assertNotIn("src/example.py", render_detector_report(actual))
+            self.assertEqual(report(posix, r"src\example.py").counts["malformed"], 1)
+            for path, reason in ((r"SRC\example.py", "out_of_scope"),
+                                 (r"src\..\outside.py", "malformed"),
+                                 (r"C:\src\example.py", "malformed"),
+                                 (r"src\NUL.py", "malformed"),
+                                 (r"src\example.py:other", "malformed")):
+                with self.subTest(path=path):
+                    result = report(win, path)
+                    self.assertFalse(result.candidates)
+                    self.assertEqual(result.counts[reason], 1)
+        with self.assertRaisesRegex(DetectorInputError, "POSIX paths"):
+            create_source_snapshot(Path("unused"), ["src/example.py"], win, KEY)
+
+    def test_windows_snapshot_rejects_before_open(self):
+        scope = parse_artifact_scope((ROOT / "examples/source-review/scope.json").read_bytes(), "source")
+        root = Path("unused")
+        with patch("magi_sec.adapters.source_snapshot.sys.platform", "win32"), \
+                patch("magi_sec.adapters.source_snapshot.os.open", side_effect=AssertionError("opened source")):
+            with self.assertRaisesRegex(DetectorInputError, "descriptor-relative"):
+                create_source_snapshot(root, ["src/example.py"], scope, KEY)
+
+
+@unittest.skipUnless(sys.platform in ("linux", "darwin"), "POSIX descriptor tests")
+class MacSnapshotPortabilityTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        (self.root / "src").mkdir()
+        (self.root / "src/example.py").write_bytes(b"# synthetic\n")
+        self.scope = parse_artifact_scope((ROOT / "examples/source-review/scope.json").read_bytes(), "source")
+
+    def test_mac_exact_entries_and_drift(self):
+        # Linux exercises the macOS-specific exact-entry code as well; the
+        # manual macOS workflow runs against the real native filesystem.
+        with patch("magi_sec.adapters.source_snapshot.sys.platform", "darwin"):
+            snapshot = create_source_snapshot(self.root, ["src/example.py"], self.scope, KEY)
+            self.assertEqual(verify_source_snapshot(encode_snapshot(snapshot), self.root, self.scope, KEY), snapshot)
+            with self.assertRaisesRegex(DetectorInputError, "exact directory entry"):
+                create_source_snapshot(self.root, ["src/Example.py"], self.scope, KEY)
+            with self.assertRaisesRegex(DetectorInputError, "exact directory entry"):
+                create_source_snapshot(self.root.with_name(self.root.name.upper()), ["src/example.py"], self.scope, KEY)
+            (self.root / "src/example.py").write_bytes(b"# changed!!\n")
+            with self.assertRaises(DetectorInputError):
+                verify_source_snapshot(encode_snapshot(snapshot), self.root, self.scope, KEY)
+
+    def test_mac_descriptor_name_lookup_is_bounded(self):
+        with patch("magi_sec.adapters.source_snapshot.sys.platform", "darwin"):
+            fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                with self.assertRaisesRegex(DetectorInputError, "lookup budget"):
+                    _NameLookup(remaining=0).require_exact(fd, "src")
+                with self.assertRaisesRegex(DetectorInputError, "exact directory entry"):
+                    _NameLookup().require_exact(fd, "SRC")
+            finally:
+                os.close(fd)
+
+    def test_mac_revision_subprocess_boundary_stays_linux_only(self):
+        with patch("magi_sec.adapters.assessment_revision.sys.platform", "darwin"), \
+                patch("magi_sec.adapters.assessment_revision._root_directory") as open_root:
+            with self.assertRaisesRegex(DetectorInputError, "requires Linux"):
+                _Git(self.root, Path("/usr/bin/git"))
+            open_root.assert_not_called()
+
 
 
 if __name__ == "__main__":

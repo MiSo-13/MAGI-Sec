@@ -29,6 +29,7 @@ MAX_FILES = 128
 MAX_FILE_BYTES = 128 * 1024
 MAX_TOTAL_BYTES = 4 * 1024 * 1024
 MAX_PATH_CHARS = 512
+MAX_DIRECTORY_ENTRIES = 100_000
 _DIGEST = re.compile(r"[0-9a-f]{64}")
 _SUFFIXES = frozenset({
     ".py", ".pyi", ".java", ".kt", ".kts", ".scala", ".groovy", ".gradle",
@@ -115,14 +116,54 @@ def _approved_path(value: object, scope: ArtifactScope) -> tuple[str, str]:
 
 def _directory_flags() -> int:
     # The read boundary depends on descriptor-relative no-follow opens.
-    if (not sys.platform.startswith("linux") or os.open not in os.supports_dir_fd
-            or not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY")):
-        raise DetectorInputError("source snapshot requires Linux descriptor-relative no-follow support")
+    if (sys.platform not in ("linux", "darwin") or os.open not in os.supports_dir_fd
+            or os.stat not in os.supports_dir_fd or os.stat not in os.supports_follow_symlinks
+            or any(not hasattr(os, flag) for flag in ("O_NOFOLLOW", "O_DIRECTORY", "O_CLOEXEC", "O_NONBLOCK"))
+            or (sys.platform == "darwin" and os.scandir not in os.supports_fd)):
+        raise DetectorInputError("source snapshot requires Linux or macOS descriptor-relative no-follow support")
     return os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 
 
+@dataclass(slots=True)
+class _NameLookup:
+    # macOS volumes can resolve different case/Unicode spellings to the same
+    # inode. The approved POSIX scope is exact-case. Check directory entry
+    # names (not other file contents) by descriptor before and after each open.
+    # A single shared budget prevents unbounded directory enumeration.
+    remaining: int = MAX_DIRECTORY_ENTRIES
+
+    def require_exact(self, fd: int, name: str) -> None:
+        if sys.platform != "darwin":
+            return
+        # An independent directory description avoids a shared iteration offset
+        # across repeated checks of the same retained directory descriptor.
+        scan_fd = os.open(".", _directory_flags(), dir_fd=fd)
+        try:
+            with os.scandir(scan_fd) as entries:
+                for entry in entries:
+                    self.remaining -= 1
+                    if self.remaining < 0:
+                        raise DetectorInputError("source snapshot directory lookup budget exceeded")
+                    if entry.name == name:
+                        return
+        finally:
+            os.close(scan_fd)
+        raise DetectorInputError("source snapshot path must match exact directory entry spelling")
+
+
+def _open_directory(parent: int, name: str, flags: int, lookup: _NameLookup) -> int:
+    lookup.require_exact(parent, name)
+    fd = os.open(name, flags, dir_fd=parent)
+    try:
+        lookup.require_exact(parent, name)
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 @contextmanager
-def _root_directory(root: Path):
+def _root_directory(root: Path, lookup: _NameLookup):
     flags = _directory_flags()
     absolute = root.absolute()
     if absolute == Path("/") or ".." in absolute.parts or absolute.anchor != "/":
@@ -130,7 +171,7 @@ def _root_directory(root: Path):
     fd = os.open("/", flags)
     try:
         for part in absolute.parts[1:]:
-            next_fd = os.open(part, flags, dir_fd=fd)
+            next_fd = _open_directory(fd, part, flags, lookup)
             os.close(fd)
             fd = next_fd
         yield fd
@@ -143,7 +184,7 @@ def _stat_identity(value: os.stat_result) -> tuple[int, ...]:
             value.st_size, value.st_mtime_ns, value.st_ctime_ns)
 
 
-def _read_file(root_fd: int, path: str, limit: int, *, expected_size: int | None = None) -> bytes:
+def _read_file(root_fd: int, path: str, limit: int, lookup: _NameLookup, *, expected_size: int | None = None) -> bytes:
     # No model-generated path reaches here: only operator selections or a
     # verified inventory. Reject link/special-file leaves before reading.
     flags = _directory_flags()
@@ -151,16 +192,18 @@ def _read_file(root_fd: int, path: str, limit: int, *, expected_size: int | None
     parent = os.dup(root_fd)
     try:
         for name in components[:-1]:
-            next_fd = os.open(name, flags, dir_fd=parent)
+            next_fd = _open_directory(parent, name, flags, lookup)
             os.close(parent)
             parent = next_fd
         leaf = components[-1]
+        lookup.require_exact(parent, leaf)
         before_open = os.stat(leaf, dir_fd=parent, follow_symlinks=False)
         if not stat.S_ISREG(before_open.st_mode) or before_open.st_nlink != 1:
             raise DetectorInputError("source snapshot input must be a regular non-linked file")
         fd = os.open(leaf, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=parent)
         with os.fdopen(fd, "rb") as stream:
             before = os.fstat(stream.fileno())
+            lookup.require_exact(parent, leaf)
             if _stat_identity(before) != _stat_identity(before_open):
                 raise DetectorInputError("source snapshot input changed during open")
             if before.st_size > limit or (expected_size is not None and before.st_size != expected_size):
@@ -170,6 +213,7 @@ def _read_file(root_fd: int, path: str, limit: int, *, expected_size: int | None
             if len(raw) != before.st_size or _stat_identity(before) != _stat_identity(after):
                 raise DetectorInputError("source snapshot input changed during read")
         # Check the selected name still refers to the file we read.
+        lookup.require_exact(parent, leaf)
         if _stat_identity(os.stat(leaf, dir_fd=parent, follow_symlinks=False)) != _stat_identity(after):
             raise DetectorInputError("source snapshot input changed during read")
         return raw
@@ -205,9 +249,10 @@ def create_source_snapshot(root: Path, paths: Sequence[str], scope: ArtifactScop
         selections[path] = asset
     files = []
     remaining = MAX_TOTAL_BYTES
-    with _root_directory(root) as root_fd:
+    lookup = _NameLookup()
+    with _root_directory(root, lookup) as root_fd:
         for path, asset in sorted(selections.items()):
-            raw = _read_file(root_fd, path, min(MAX_FILE_BYTES, remaining))
+            raw = _read_file(root_fd, path, min(MAX_FILE_BYTES, remaining), lookup)
             remaining -= len(raw)
             files.append(_measure(scope, key, path, asset, raw))
     body = {
@@ -276,9 +321,10 @@ def verify_source_snapshot(
     if reserve_bytes is not None:
         # At most one extra byte per selected file can be read to detect drift.
         reserve_bytes(snapshot.total_bytes + len(snapshot.files))
-    with _root_directory(root) as root_fd:
+    lookup = _NameLookup()
+    with _root_directory(root, lookup) as root_fd:
         for item in snapshot.files:
-            current = _read_file(root_fd, item.path, item.size, expected_size=item.size)
+            current = _read_file(root_fd, item.path, item.size, lookup, expected_size=item.size)
             if _measure(scope, key, item.path, item.asset_id, current) != item:
                 raise DetectorInputError("source snapshot contents changed; create a new snapshot")
             if on_verified_file is not None:
