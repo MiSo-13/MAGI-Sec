@@ -2,7 +2,7 @@
 
 **독립적인 다중 에이전트 합의를 통한 증거 기반 보안 취약점 검증 프레임워크**
 
-[English](README.md) · [아키텍처](docs/architecture.md) · [로드맵](docs/roadmap.md) · [상세 요구사항](docs/requirements.md) · [1차 완성 기준](docs/v0.1-completion.ko.md)
+[English](README.md) · [아키텍처](docs/architecture.md) · [로드맵](docs/roadmap.md) · [상세 요구사항](docs/requirements.md) · [1차 완성 기준](docs/v0.1-completion.ko.md) · [배포물 오프라인 검증](docs/release-validation.ko.md)
 
 MAGI-Sec은 하나의 AI 판단에 의존하지 않고 서로 다른 관점에서 취약점 후보를 탐색·검토하여, 독립적인 판단과 실제 검증 근거를 토대로 합의하는 오픈소스 프로젝트입니다.
 

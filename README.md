@@ -2,7 +2,7 @@
 
 **Evidence-based security verification through independent multi-agent consensus.**
 
-[한국어](README.ko.md) · [Architecture](docs/architecture.md) · [Roadmap](docs/roadmap.md) · [Requirements](docs/requirements.md) · [v0.1 completion criteria](docs/v0.1-completion.ko.md) · [Contributing](CONTRIBUTING.md)
+[한국어](README.ko.md) · [Architecture](docs/architecture.md) · [Roadmap](docs/roadmap.md) · [Requirements](docs/requirements.md) · [v0.1 completion criteria](docs/v0.1-completion.ko.md) · [Offline release validation (Korean)](docs/release-validation.ko.md) · [Contributing](CONTRIBUTING.md)
 
 MAGI-Sec aims to help developers and security teams identify, evaluate, and verify security findings by combining three independent perspectives. Instead of treating an AI-generated claim as a confirmed vulnerability, it combines independent judgments, verifiable evidence, and a reproducible consensus policy.
 
