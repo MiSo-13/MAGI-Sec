@@ -34,7 +34,7 @@ For each candidate, three separately operated review sessions vote independently
 
 ### 1. Install
 
-Requires Python 3.12+; Linux is the primary environment.
+Requires Python 3.12+; Linux is the primary environment. Windows/macOS offline support is a validation target; WSL2 and ChromeOS use the Linux workflow. See [platform installation and compatibility](docs/platforms.md).
 
 ```bash
 git clone https://github.com/MiSo-13/MAGI-Sec.git

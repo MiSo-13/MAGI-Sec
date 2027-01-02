@@ -32,6 +32,8 @@ def import_source_review(
         raise DetectorInputError("invalid fingerprint key")
     if scope.kind != "source":
         raise DetectorInputError("AI source proposals require source scope")
+    if scope.path_style != "posix":
+        raise DetectorInputError("AI source proposals requires POSIX paths")
     if len(raw) > MAX_DISCOVERY_BYTES:
         raise ScanLimitError("source discovery input size limit exceeded")
     engine_version, rules_version = safe_label(engine_version), safe_label(rules_version)

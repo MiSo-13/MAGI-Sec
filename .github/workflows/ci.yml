@@ -20,17 +20,25 @@ on:
           - "3.12"
           - "3.13"
         default: "3.12"
+      runner_os:
+        description: "Manual validation environment (non-Linux: offline only)"
+        type: choice
+        options:
+          - ubuntu-latest
+          - windows-latest
+          - macos-latest
+        default: ubuntu-latest
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}-${{ inputs.python_version || '3.12' }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}-${{ inputs.runner_os || 'ubuntu-latest' }}-${{ inputs.python_version || '3.12' }}
   cancel-in-progress: true
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner_os || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -41,5 +49,12 @@ jobs:
           python-version: ${{ inputs.python_version || '3.12' }}
       - name: Install package
         run: python -m pip install .
-      - name: Test
+      - name: Full Linux regression
+        if: runner.os == 'Linux'
         run: python -m unittest discover -s tests -v
+      - name: Native offline portability checks
+        if: runner.os != 'Linux'
+        run: python -m unittest discover -s tests -p test_platform_portability.py -v
+      - name: Installed CLI offline smoke (manual only)
+        if: github.event_name == 'workflow_dispatch'
+        run: python tests/release_smoke.py

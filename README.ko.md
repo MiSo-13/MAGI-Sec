@@ -34,7 +34,7 @@ flowchart LR
 
 ### 1. 설치
 
-Python 3.12 이상이 필요하며 Linux를 우선 지원합니다.
+Python 3.12 이상이 필요합니다. Linux를 우선 지원하며 Windows·macOS 오프라인 호환성과 WSL2·ChromeOS Linux 실행은 검증 대상입니다. [운영체제별 설치 및 지원 범위](docs/platforms.ko.md)
 
 ```bash
 git clone https://github.com/MiSo-13/MAGI-Sec.git

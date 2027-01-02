@@ -71,6 +71,8 @@ def _inventory(scope: ArtifactScope, key: bytes, source_root: str) -> tuple[_Inv
         raise DetectorInputError("invalid fingerprint key")
     if scope.kind != "source":
         raise DetectorInputError("IaC import requires source scope")
+    if scope.path_style != "posix":
+        raise DetectorInputError("IaC import requires POSIX paths")
     root = _absolute(source_root)
     inventory = _Inventory()
     inventory.counts.update({"reported_passes": 0, "reported_failures": 0})
