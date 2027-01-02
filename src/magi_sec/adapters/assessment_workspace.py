@@ -22,6 +22,7 @@ from magi_sec.application.detector_report import REPORT_SCHEMA as DETECTOR_REPOR
 from magi_sec.application.review import MAX_INPUT_BYTES, ReviewInputError, ReviewRequest, collect_review, decode_object, parse_request
 from magi_sec.domain.consensus import POLICY_VERSION
 from magi_sec.domain.models import AssessmentState, ConsensusDecision, FindingStatus, ParticipantRole
+from magi_sec.local_filesystem import is_local_path, is_portable_filename
 
 from .artifact_scope import opaque_text
 from .document_io import (
@@ -80,9 +81,17 @@ def _operator_path(value: object, parent: Path) -> Path:
     # A plan is operator configuration. Relative references use its directory;
     # no implicit search, globbing, environment expansion or parent traversal.
     path = Path(opaque_text(value))
-    if ".." in path.parts or str(path) == ".":
+    if ".." in path.parts or str(path) == "." or not is_local_path(path):
         raise DetectorInputError("invalid assessment input path")
     return path if path.is_absolute() else parent / path
+
+
+def _source_file_label(value: object, *, portable: bool = False) -> str:
+    """New workspaces use portable filenames; retain legacy POSIX reads."""
+    ident = safe_label(value)
+    if (portable or os.name == "nt") and not is_portable_filename(f"{ident}.json"):
+        raise DetectorInputError("assessment source ID is not a portable filename")
+    return ident
 
 
 def _fields(obj: object, required: set[str], optional: set[str] | None = None) -> dict:
@@ -109,7 +118,7 @@ def _parse_plan(raw: bytes, parent: Path) -> tuple[dict, list[dict]]:
         item = dict(_fields(source, {"source_id", "tool", "input", "scope", "engine_version", "rules_version"},
                             {"observed_at", "gitleaks_mode", "source_root", "advisory",
                              "source_snapshot", "snapshot_root"}))
-        ident = safe_label(item["source_id"])
+        ident = _source_file_label(item["source_id"], portable=True)
         if ident.casefold() in ids:
             raise DetectorInputError("duplicate assessment source ID")
         ids.add(ident.casefold())
@@ -140,7 +149,7 @@ def _parse_plan(raw: bytes, parent: Path) -> tuple[dict, list[dict]]:
             # A root of "." is useful and explicit; only accepted here, never
             # as a document path. Parent traversal remains disallowed.
             root = Path(opaque_text(item["snapshot_root"]))
-            if ".." in root.parts:
+            if ".." in root.parts or not is_local_path(root):
                 raise DetectorInputError("invalid source snapshot root path")
             item["snapshot_root"] = root if root.is_absolute() else parent / root
         if "advisory" in item:
@@ -195,6 +204,8 @@ def prepare_assessment_document(plan_raw: bytes, input_base: Path, destination: 
     plan, sources = _parse_plan(plan_raw, input_base)
     plan_digest = keyed_digest(key, b"assessment-plan/1", plan_raw)
     # Do not overwrite or follow an existing destination, even if empty.
+    if not is_local_path(destination):
+        raise DetectorInputError("assessment output must use an ordinary local path")
     if os.path.lexists(destination):
         raise DetectorInputError("assessment output directory already exists")
     budget = _InputBudget()
@@ -325,7 +336,7 @@ def _verify_digest(path: Path, expected: object, limit: int) -> bytes:
 
 def read_verified_source_report(directory: Path, entry: dict) -> dict:
     """Recheck sealed detector bytes when a consumer needs candidate metadata."""
-    ident = safe_label(entry.get("source_id"))
+    ident = _source_file_label(entry.get("source_id"))
     _directory(directory / "sources")
     raw = _verify_digest(directory / "sources" / f"{ident}.json", entry.get("report_sha256"), MAX_ARTIFACT)
     data = _decode_json(raw)
@@ -375,7 +386,7 @@ def load_prepared_assessment(directory: Path, key: bytes) -> PreparedAssessment:
     # normalized scanner report or decision JSON may confer a verdict.
     sources, source_contexts, source_candidates = {}, {}, {}
     for entry in manifest["sources"]:
-        ident = safe_label(entry.get("source_id"))
+        ident = _source_file_label(entry.get("source_id"))
         if ident in sources:
             raise DetectorInputError("duplicate sealed source ID")
         sources[ident] = entry

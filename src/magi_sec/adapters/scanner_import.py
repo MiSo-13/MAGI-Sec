@@ -16,7 +16,7 @@ from magi_sec.application.detector_report import (
     PackageDetails, SourceLocation,
 )
 
-from .artifact_scope import ArtifactScope, opaque_text, relative_path
+from .artifact_scope import ArtifactScope, opaque_text
 from .nuclei_import import NucleiImportReport, has_import_warnings
 
 MAX_JSON_BYTES = 32 * 1024 * 1024
@@ -293,7 +293,7 @@ def import_semgrep(
             if ignored:
                 inventory.warn("ignored", ref)
                 continue
-            path = relative_path(row.get("path"))
+            path = scope.report_path(row.get("path"))
             asset = scope.source_asset(path)
             if asset is None:
                 inventory.warn("out_of_scope", ref)
@@ -358,7 +358,7 @@ def import_gitleaks(
             if row.get("SymlinkFile") not in (None, ""):
                 inventory.warn("unsupported", ref)
                 continue
-            path = relative_path(row.get("File"))
+            path = scope.report_path(row.get("File"))
             asset = scope.source_asset(path)
             if asset is None:
                 inventory.warn("out_of_scope", ref)

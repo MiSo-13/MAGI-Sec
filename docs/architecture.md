@@ -26,10 +26,16 @@ per-detector size limits used by both `scan-import` and assessment preparation.
 The caller retains its own file-open, scope/option validation and aggregate
 input-budget responsibilities, including verified source snapshot loading.
 `adapters.artifact_codec` centralizes canonical JSON, digest and bounded
-assessment document reads; individual schemas and HMAC domains remain
-unchanged. Neither helper grants execution, install or provider-transfer
-authority. Existing command options, report formats, exit states and consensus
-policy remain unchanged.
+assessment document reads; HMAC domains and existing report formats remain
+unchanged. The local document and skill boundaries reject unexpected
+visible reparse-point entries and ambiguous native Windows paths. New
+assessment source aliases must be portable filenames. Windows POSIX-mode
+arguments are not an ACL attestation; use private local directories.
+Semgrep/Gitleaks may normalize explicitly selected Windows-relative report
+paths as metadata only, retaining scope identity and exact-case matching.
+Other scanner/source contracts and Linux isolation boundaries remain
+unchanged. These checks grant no execution, installation or provider-transfer
+authority and do not change the consensus policy.
 
 ## Review effort presets
 

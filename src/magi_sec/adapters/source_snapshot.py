@@ -90,6 +90,8 @@ def _seal(key: bytes, data: dict) -> str:
 def _scope_binding(scope: ArtifactScope, key: bytes) -> str:
     if scope.kind != "source":
         raise DetectorInputError("source snapshot requires source scope")
+    if scope.path_style != "posix":
+        raise DetectorInputError("source snapshot requires POSIX paths")
     return fingerprint(key, "source-snapshot-scope/1", scope.manifest_sha256)
 
 

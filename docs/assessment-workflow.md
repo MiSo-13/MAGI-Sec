@@ -133,7 +133,7 @@ assessment ID and a unique review round ID:
 Every source requires a distinct source ID, tool, input, scope, engine version
 and rules/catalog revision. IDs and version labels are limited to non-sensitive
 letters, digits, dots, underscores and hyphens (64 characters, first character
-alphanumeric). Source selection is explicit, not discovered automatically.
+alphanumeric). New source IDs must also be portable filenames (no Windows device names such as CON or NUL). Source selection is explicit, not discovered automatically.
 File paths are interpreted relative to the plan file's directory or may be
 explicit absolute paths. Parent traversal (`..`), implicit globs, environment
 expansion and symlink/special input files are not accepted. Use trusted private

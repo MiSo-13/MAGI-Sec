@@ -79,8 +79,10 @@ its scan root, commit range, rules, actual execution success or completeness.
 - `git` requires a full 40- or 64-character hexadecimal commit ID per row.
   Historical matches remain separate from current-file matches and from each
   other. A match in history is not evidence that the current file contains it.
-- File paths must be repository-relative POSIX paths under an approved
-  prefix. Do not strip an absolute path or rewrite untrusted paths to make a
+- File paths must be repository-relative paths under an approved prefix.
+  POSIX is the default; explicit `path_style: windows-relative` also accepts
+  safe Windows relative separators. See the [scope guide](scanner-import.md#1-configure-one-scope-per-scan).
+  Do not strip an absolute path or rewrite untrusted paths to make a
   scope match. A reported non-empty SymlinkFile is excluded as unsupported.
   Absolute, traversal, drive-letter and noncanonical path forms are rejected.
   Import scope checks reported strings, not filesystem symlink resolution.

@@ -6,6 +6,8 @@ from importlib.resources import files as package_files
 from importlib.resources.abc import Traversable
 from pathlib import Path
 
+from magi_sec.local_filesystem import is_local_path, is_plain_directory, is_plain_file
+
 SKILL_NAME = "magi-review"
 SKILL_FILES = (Path("SKILL.md"), Path("references/verdict.md"))
 DISCOVERY_SKILL = "magi-discover"
@@ -27,12 +29,23 @@ class SkillInstallError(ValueError):
 
 
 def _plain_directory(path: Path) -> None:
-    if path.is_symlink() or (path.exists() and not path.is_dir()):
+    if not is_local_path(path):
+        raise SkillInstallError("skill installation requires an ordinary local path")
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return
+    if not is_plain_directory(info):
         raise SkillInstallError(f"unexpected directory entry: {path.name}")
 
 
 def _plain_file(path: Path) -> bool:
-    return not path.is_symlink() and path.is_file()
+    if not is_local_path(path):
+        return False
+    try:
+        return is_plain_file(path.lstat())
+    except FileNotFoundError:
+        return False
 
 
 def _read_skill(root: Traversable, skill_name: str) -> dict[Path, bytes]:
@@ -60,12 +73,16 @@ def _preflight_destination(base: Path, destination: Path, files: dict[Path, byte
         _plain_directory(parent)
     if not destination.exists():
         return "installed"
-    expected = {Path("references"), *files}
-    actual = {path.relative_to(destination) for path in destination.rglob("*")}
+    # Check the exact shallow layout, without descending into any unexpected
+    # directory or junction. The known reference directory must be plain.
+    references = destination / "references"
+    _plain_directory(references)
+    expected_root = {relative.parts[0] for relative in files}
+    expected_references = {relative.name for relative in files if relative.parts[0] == "references"}
     if (
-        actual != expected
-        or (destination / "references").is_symlink()
-        or not (destination / "references").is_dir()
+        {path.name for path in destination.iterdir()} != expected_root
+        or not references.is_dir()
+        or {path.name for path in references.iterdir()} != expected_references
         or any(
             not _plain_file(destination / relative)
             or (destination / relative).stat().st_size != len(data)
@@ -90,6 +107,8 @@ def install_skill(
         raise SkillInstallError("unknown client")
     if skill_name not in (*SKILLS, ALL_SKILLS):
         raise SkillInstallError("unknown skill")
+    if not is_local_path(project):
+        raise SkillInstallError("project must use an ordinary local path")
     project = project.resolve(strict=True)
     if not project.is_dir():
         raise SkillInstallError("project must be an existing directory")
@@ -101,6 +120,8 @@ def install_skill(
         except (ImportError, TypeError) as exc:
             raise SkillInstallError("installed canonical skill resources missing") from exc
     else:
+        if not is_local_path(checkout):
+            raise SkillInstallError("checkout must use an ordinary local path")
         checkout = checkout.resolve(strict=True)
         if not checkout.is_dir():
             raise SkillInstallError("checkout must be an existing directory")

@@ -1,4 +1,4 @@
-"""Manual offline acceptance of an installed distribution (Linux only).
+"""Manual offline acceptance of an installed distribution (Linux, Windows, macOS).
 
 Run with the target virtual environment's Python, from the extracted sdist:
     python tests/release_smoke.py
@@ -12,17 +12,21 @@ from pathlib import Path
 import secrets
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import unittest
 
 SOURCE = Path(__file__).resolve().parents[1]
 
 
-@unittest.skipUnless(sys.platform.startswith("linux"), "Linux release acceptance")
 class ReleaseSmokeTest(unittest.TestCase):
     def test_installed_cli_end_to_end(self):
-        self.addCleanup(os.umask, os.umask(0o077))
-        cli = Path(sys.executable).with_name("magi-sec")
+        self.assertTrue(sys.platform.startswith("linux") or sys.platform in ("win32", "darwin"),
+                        "Offline release validation is defined for Linux, Windows and macOS")
+        if os.name == "posix":
+            self.addCleanup(os.umask, os.umask(0o077))
+        entrypoint = "magi-sec.exe" if os.name == "nt" else "magi-sec"
+        cli = Path(sysconfig.get_path("scripts")) / entrypoint
         self.assertTrue(cli.is_file(), "Install the wheel into this virtual environment first")
         with tempfile.TemporaryDirectory(prefix="magi-release-") as directory:
             work = Path(directory)
@@ -30,12 +34,17 @@ class ReleaseSmokeTest(unittest.TestCase):
             project.mkdir()
             # Do not inherit credentials, PYTHONPATH, client config or the
             # operator's HMAC key. All inputs/outputs are disposable fixtures.
-            env = {"PATH": os.defpath, "HOME": directory, "LANG": "C.UTF-8",
-                   "MAGI_EVIDENCE_HMAC_KEY": secrets.token_hex(32)}
+            env = {"PATH": os.defpath, "HOME": directory, "LANG": "C",
+                   "PYTHONUTF8": "1", "MAGI_EVIDENCE_HMAC_KEY": secrets.token_hex(32)}
+            if os.name == "nt":
+                # A Windows child needs its OS root for process initialization.
+                # Retain only the system path, not the user's provider env.
+                env["SystemRoot"] = os.environ["SystemRoot"]
+                env.update(USERPROFILE=directory, TEMP=directory, TMP=directory)
 
             def command(*args, expect=0, output=None, json_output=True):
                 result = subprocess.run([str(cli), *map(str, args)], cwd=work, env=env,
-                                        capture_output=True, text=True, timeout=30, check=False)
+                                        capture_output=True, text=True, encoding="utf-8", timeout=30, check=False)
                 self.assertEqual(result.returncode, expect, f"{args[0]}: {result.stderr[:400]}")
                 if output is not None:
                     output.write_text(result.stdout, encoding="utf-8")

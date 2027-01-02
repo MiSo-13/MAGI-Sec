@@ -9,6 +9,7 @@ Start with the quickstart, then choose the guide for your input and review metho
 | Goal / 목적 | Guide |
 | --- | --- |
 | First project, step by step | [실제 프로젝트 빠른 시작](project-quickstart.ko.md) |
+| Windows, macOS, Linux, WSL2, ChromeOS | [Platform setup](platforms.md), [한국어 설치 안내](platforms.ko.md) |
 | Prepare and collect scanner findings offline | [Integrated assessment workflow](assessment-workflow.md) |
 | Use the coordinator skill | [통합 점검 코디네이터](assessment-coordinator.ko.md) |
 | Select review effort and settings | [Light / Deep](review-modes.ko.md), [Custom profiles](custom-profile.ko.md) |
