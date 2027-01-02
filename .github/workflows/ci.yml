@@ -55,6 +55,9 @@ jobs:
       - name: Native offline portability checks
         if: runner.os != 'Linux'
         run: python -m unittest discover -s tests -p test_platform_portability.py -v
+      - name: macOS source snapshot checks (manual only)
+        if: runner.os == 'macOS'
+        run: python -m unittest discover -s tests -p test_source_snapshot.py -v
       - name: Installed CLI offline smoke (manual only)
         if: github.event_name == 'workflow_dispatch'
         run: python tests/release_smoke.py

@@ -12,7 +12,7 @@ from magi_sec.application.detector_identity import DetectorInputError, fingerpri
 from magi_sec.application.detector_report import DetectorCandidate, DetectorReport, SourceLocation
 from magi_sec.application.review import MAX_INPUT_BYTES
 
-from .artifact_scope import ArtifactScope, relative_path
+from .artifact_scope import ArtifactScope
 from .scanner_import import ScanLimitError, _Inventory, _decode, _list, _timestamp
 from .source_snapshot import SourceSnapshot
 
@@ -32,8 +32,8 @@ def import_source_review(
         raise DetectorInputError("invalid fingerprint key")
     if scope.kind != "source":
         raise DetectorInputError("AI source proposals require source scope")
-    if scope.path_style != "posix":
-        raise DetectorInputError("AI source proposals requires POSIX paths")
+    if snapshot is not None and scope.path_style != "posix":
+        raise DetectorInputError("anchored AI source proposals require POSIX paths")
     if len(raw) > MAX_DISCOVERY_BYTES:
         raise ScanLimitError("source discovery input size limit exceeded")
     engine_version, rules_version = safe_label(engine_version), safe_label(rules_version)
@@ -67,7 +67,7 @@ def import_source_review(
                 "path", "start_line", "end_line", "cwe_id", "severity",
             }:
                 raise DetectorInputError("invalid discovery candidate fields")
-            path = relative_path(row["path"])
+            path = scope.report_path(row["path"])
             start, end = row["start_line"], row["end_line"]
             if (type(start) is not int or type(end) is not int
                     or not 1 <= start <= end <= 10_000_000):

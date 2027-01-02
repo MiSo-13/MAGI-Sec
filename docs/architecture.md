@@ -31,7 +31,7 @@ unchanged. The local document and skill boundaries reject unexpected
 visible reparse-point entries and ambiguous native Windows paths. New
 assessment source aliases must be portable filenames. Windows POSIX-mode
 arguments are not an ACL attestation; use private local directories.
-Semgrep/Gitleaks may normalize explicitly selected Windows-relative report
+Semgrep/Gitleaks and unanchored AI proposals may normalize explicitly selected Windows-relative report
 paths as metadata only, retaining scope identity and exact-case matching.
 Other scanner/source contracts and Linux isolation boundaries remain
 unchanged. These checks grant no execution, installation or provider-transfer
@@ -83,7 +83,9 @@ can instead be provided to three isolated sessions. See the [source discovery gu
 ## Private source snapshot anchoring
 
 [Source snapshots](source-snapshot.ko.md) capture only explicitly selected
-regular UTF-8 files within a declared source scope on Linux. Descriptor-relative
+regular UTF-8 files within a declared source scope on Linux or macOS (native
+macOS validation pending). On macOS, bounded descriptor-relative entry-name
+checks reject case/Unicode aliases before reading. Descriptor-relative
 no-follow opens, link/type checks, allowlisted file types and bounded reads
 enforce that selection; no recursive traversal or source bytes are retained.
 The private HMAC-bound inventory holds relative paths, file byte/line counts
