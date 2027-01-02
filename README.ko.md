@@ -84,7 +84,7 @@ Claude Code는 `--client claude`, 양쪽 모두 사용하려면 `--client both`�
 
 이미 스캐너 결과가 있다면 승인된 결과 파일부터 검토합니다. 스캐너 결과가 없다면 [magi-discover](docs/source-discovery.ko.md)로 읽기 전용 소스 탐색부터 시작할 수 있습니다.
 
-스킬은 `magi-assess`(전체 흐름 안내), `magi-discover`(후보 탐색), `magi-review`(독립 역할 하나), `magi-setup`(선택적 도구 설치 안내)로 구성됩니다. 스킬 설치만으로 세 에이전트가 자동 실행되지는 않습니다. [수동 독립 검토](docs/manual-review.md) 또는 [실험적 자동 일괄 검토](docs/batch-review.md)를 선택합니다.
+스킬은 `magi-assess`(전체 흐름 안내), `magi-discover`(후보 탐색), `magi-review`(독립 역할 하나), `magi-setup`(선택적 도구 설치 안내)로 구성됩니다. 스킬 설치만으로 세 에이전트가 자동 실행되지는 않습니다. 기존 AI 클라이언트 로그인이나 네이티브 Windows/macOS 환경에서는 [수동 독립 검토](docs/manual-review.md)부터 시작하세요. Linux 격리 환경과 별도 API 인증이 준비되었다면 [실험적 자동 일괄 검토](docs/batch-review.md)를 선택할 수 있습니다.
 
 ## 점검 강도 선택
 

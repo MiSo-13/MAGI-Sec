@@ -9,7 +9,6 @@ import os
 from pathlib import Path
 import sys
 
-from magi_sec.adapters.prompt_workload import measure_prompt_workload
 from magi_sec.adapters.assessment_workspace import (
     PLAN_SCHEMA,
     PreparedAssessment,
@@ -26,7 +25,7 @@ from magi_sec.adapters.assessment_handoff import export_assessment_handoff
 from magi_sec.adapters.assessment_policy import check_assessment_policy
 from magi_sec.adapters.assessment_checkpoint import AssessmentCheckpoint, check_location
 from magi_sec.adapters.assessment_batch import (
-    DEFAULT_MAX_SESSIONS, DEFAULT_MAX_SECONDS, plan_batch, preview_batch, run_batch,
+    DEFAULT_MAX_SESSIONS, DEFAULT_MAX_SECONDS, measure_batch_preview, plan_batch, run_batch,
 )
 from magi_sec.adapters.assessment_metadata import load_reported_severities
 from magi_sec.adapters.assessment_workflow import assessment_start_summary, inspect_assessment
@@ -257,14 +256,13 @@ def _assessment_start(args: argparse.Namespace) -> int:
         except ReviewSelectionError as exc:
             summary = assessment_start_summary(prepared, preview=None, selection_error=str(exc))
         else:
-            preview = preview_batch(
+            measured = measure_batch_preview(
                 prepared, plan, settings.configs, review_profile=settings.mode,
                 selection_strategy=strategy, custom_profile=settings.profile_ref,
             )
-            workload = measure_prompt_workload(tuple(request for _, request in prepared.requests),
-                                               plan.candidate_ids, settings.configs, preview)
-            preview["prompt_workload"] = workload.summary()
-            summary = assessment_start_summary(prepared, preview=preview)
+            summary = assessment_start_summary(prepared, preview={
+                **measured.execution_plan, "prompt_workload": measured.workload.summary(),
+            })
     except DetectorInputError as exc:
         print(f"magi-sec: {exc}", file=sys.stderr)
         return 2
@@ -353,21 +351,23 @@ def _assessment_run(args: argparse.Namespace) -> int:
             check_location(checkpoint_path, args.run_dir, resume=resume)
         executables = client_executables(args)
         if args.dry_run:
-            output = preview_batch(prepared, plan, settings.configs, source_review=source_review, source_plan=source_plan,
-                                   review_profile=settings.mode, selection_strategy=strategy, custom_profile=settings.profile_ref)
-            requests = tuple(request for _, request in prepared.requests)
-            workload = measure_prompt_workload(requests, plan.candidate_ids, settings.configs, output)
+            measured = measure_batch_preview(
+                prepared, plan, settings.configs, source_review=source_review, source_plan=source_plan,
+                review_profile=settings.mode, selection_strategy=strategy, custom_profile=settings.profile_ref,
+            )
+            # Never add display fields to the checkpoint-bound plan.
+            output = dict(measured.execution_plan)
             eligible = None
             if checkpoint_path is not None:
-                # The original execution plan remains the checkpoint binding.
-                # Add derived display fields only after constructing the checkpoint.
-                checkpoint = AssessmentCheckpoint(checkpoint_path, key, output, requests, executables)
+                checkpoint = AssessmentCheckpoint(
+                    checkpoint_path, key, measured.execution_plan, measured.requests, executables,
+                )
                 with checkpoint.open(resume=resume, dry_run=True):
                     output["checkpoint"] = checkpoint.summary()
                     if resume:
                         output["checkpoint"]["recovery"] = checkpoint.recovery_preview()
-                        eligible = workload.eligible_keys(requests, checkpoint)
-            output["prompt_workload"] = workload.summary(resume_eligible=eligible)
+                        eligible = measured.workload.eligible_keys(measured.requests, checkpoint)
+            output["prompt_workload"] = measured.workload.summary(resume_eligible=eligible)
             sys.stdout.write(json.dumps(output, ensure_ascii=True, indent=2) + "\n")
             return 3 if source_plan is not None and source_plan.relation_warnings else 0
         action = "resuming" if resume else "reviewing"

@@ -56,6 +56,30 @@ class AssessmentWorkflowTests(unittest.TestCase):
         self.assertNotIn(str(self.root), json.dumps(started))
         self.assertNotIn(KEY.hex(), json.dumps(started))
 
+    def test_mixed_plan_and_workload_agree_across_start_preview_and_mocked_run(self):
+        options = ["--mode", "light", "--client", "codex", "--auditor", "claude"]
+        with patch("magi_sec.adapters.assessment_batch.LocalCLIAdapter",
+                   side_effect=lambda client, **kwargs: SyntheticClient(client)) as factory:
+            code, started, err = self.invoke(self.start + options)
+            self.assertEqual(code, 0, err)
+            code, preview, err = self.invoke(self.run + options + ["--dry-run"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(started["preview"], preview)
+            factory.assert_not_called()
+
+            code, report, err = self.invoke(self.run + options + ["--allow-provider-transfer"])
+            self.assertEqual(code, 3, err)  # Light leaves five candidates unreviewed.
+            execution = report["execution"]
+            for name, value in preview.items():
+                if name != "prompt_workload":
+                    self.assertEqual(execution[name], value, name)
+            workload = execution["prompt_workload"]
+            self.assertEqual(workload["planned"], preview["prompt_workload"]["planned"])
+            self.assertEqual(workload["dispatched_attempts"], workload["planned"])
+            self.assertEqual(workload["planned"]["by_client"]["codex"]["role_sessions"], 6)
+            self.assertEqual(workload["planned"]["by_client"]["claude"]["role_sessions"], 3)
+            self.assertEqual(execution["dispatched_sessions"], 9)
+
     def test_single_detector_and_custom_profile(self):
         source = json.loads(PLAN.read_bytes())["sources"][1]
         args = ["assessment-start", "--tool", "semgrep", "--assessment-id", "personal",
