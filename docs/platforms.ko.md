@@ -3,14 +3,16 @@
 [English](platforms.md)
 
 MAGI-Sec의 오프라인 기능과 자동 에이전트 실행은 지원 조건이 다릅니다.
-Python 3.12 이상이 필요하며, 아직 실제 Windows·macOS·WSL2·ChromeOS
-전용 실행 결과를 검증하지 않았습니다.
+Python 3.12 이상이 필요합니다. 네이티브 Windows/macOS 오프라인 흐름은
+Python 3.13 호스티드 러너에서 검증했습니다. WSL2·ChromeOS 실제 장치,
+다른 OS 버전과 네이티브 Python 3.12 검증은 남아 있습니다.
+[검증 결과](release-validation.ko.md#네이티브-운영체제-검증-2027-01-02)
 
 | 환경 | 설치·스킬·오프라인 평가 | 자동 독립 평가 / 격리 실험 |
 | --- | --- | --- |
 | Linux | 로컬 검증 완료 | 실험적, 실제 제공자 검증 대기 |
-| Windows 네이티브 | 지원 목표, 수동 검증 대기 | 네이티브 미지원 |
-| macOS 네이티브 | 소스 스냅샷 포함 지원 목표, 수동 검증 대기 | 네이티브 미지원 |
+| Windows 네이티브 | Windows Server 2025 x64 오프라인 통과 | 네이티브 미지원 |
+| macOS 네이티브 | macOS 26 ARM64 오프라인·스냅샷 통과 | 네이티브 미지원 |
 | Windows WSL2 | Linux 워크플로 대상, 검증 대기 | Linux 격리 조건 충족 시에만 |
 | ChromeOS Linux 개발 환경 | Linux 워크플로 대상, 검증 대기 | Linux 격리 조건 충족 시에만 |
 

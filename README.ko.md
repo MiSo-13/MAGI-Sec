@@ -34,7 +34,7 @@ flowchart LR
 
 ### 1. 설치
 
-Python 3.12 이상이 필요합니다. Windows에서 WSL2는 필수가 아닙니다. 네이티브 Windows/macOS는 오프라인·수동 리뷰 경로를 제공하며 실제 OS 검증은 남아 있습니다. WSL2는 Linux 소스 스냅샷과 격리 자동 리뷰 조건을 충족하는 데 유용합니다. [Windows PowerShell 설치 및 운영체제별 지원 범위](docs/platforms.ko.md)
+Python 3.12 이상이 필요합니다. Windows에서 WSL2는 필수가 아닙니다. 네이티브 Windows/macOS의 오프라인 흐름은 Python 3.13 러너에서 검증했습니다. 실제 AI 클라이언트 호출 검증은 남아 있습니다. WSL2는 Linux 소스 스냅샷과 격리 자동 리뷰 조건을 충족하는 데 유용합니다. [Windows PowerShell 설치 및 운영체제별 지원 범위](docs/platforms.ko.md)
 
 아래는 Linux/macOS/WSL2/ChromeOS Linux 터미널용입니다. Windows PowerShell은 [전용 시작 예제](docs/platforms.ko.md#windows)를 사용하세요.
 
